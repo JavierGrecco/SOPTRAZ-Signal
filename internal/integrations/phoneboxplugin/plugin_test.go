@@ -140,6 +140,14 @@ func TestPhoneBoxPluginUsesTextRenderingAndNoActiveCapabilities(t *testing.T) {
 	if !strings.Contains(js, "textcontent") || !strings.Contains(js, "createtextnode") {
 		t.Fatal("plugin must render pushed data as text")
 	}
+	for _, priority := range []string{
+		"diagnostic.status", "diagnostic.findings.critical", "diagnostic.findings.warning",
+		"memory.used", "memory.total", "system.memory.used_percent", "system.memory.used_bytes",
+	} {
+		if !strings.Contains(js, "'"+priority+"'") {
+			t.Fatalf("widget does not prioritize important metric %q", priority)
+		}
+	}
 	for _, forbidden := range []string{
 		"innerhtml", "insertadjacenthtml", "eval(", "new function",
 		"fetch(", "xmlhttprequest", "websocket", "eventsource",
