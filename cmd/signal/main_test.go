@@ -90,7 +90,6 @@ func TestValidateObservationCommandReadsStdin(t *testing.T) {
 	}
 }
 
-
 func TestWatchPhoneBoxRequiresDeviceID(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := run([]string{"watch-phonebox", "--once"}, &stdout, &stderr)
