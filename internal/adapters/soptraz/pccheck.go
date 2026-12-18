@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	PCCheckSchemaVersion = "1.4.0"
+	PCCheckSchemaVersion  = "1.4.0"
 	MaxPCCheckReportBytes = 1024 * 1024
 )
 
