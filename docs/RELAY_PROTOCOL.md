@@ -1,0 +1,109 @@
+# Relay Node batch protocol
+
+Status: **implemented transport contract; no network ingress is enabled yet**.
+
+This document fixes the first Node-to-Relay payload boundary before exposing a network listener. It is not a deployment guide and does not claim that a Relay server, TLS listener, credential enrollment or durable replay protection exists.
+
+## Request target
+
+The planned ingress is:
+
+`POST /v1/nodes/{deviceId}/observations`
+
+The request will use a per-node bearer credential in the `Authorization` header over a TLS connection. Credentials must never appear in a URL, body, log line or PhoneBox configuration. The path identity, envelope `deviceId` and every observation's `asset.deviceId` must match exactly.
+
+The HTTP endpoint and authentication middleware are not implemented in this change.
+
+## Envelope: `signal.node-batch.v1`
+
+```json
+{
+  "schemaVersion": "signal.node-batch.v1",
+  "deviceId": "device-01",
+  "sessionId": "0123456789abcdefghijklmnopqrstuv",
+  "sequence": 1,
+  "sentAt": "2026-12-18T12:00:00Z",
+  "observations": [
+    {
+      "schemaVersion": "signal.observation.v1",
+      "id": "obs-01",
+      "asset": {
+        "deviceId": "device-01",
+        "platform": "linux",
+        "architecture": "amd64"
+      },
+      "producer": {
+        "product": "phonebox",
+        "component": "PhoneBox Agent",
+        "version": "0.11.7",
+        "adapterId": "phonebox-local",
+        "adapterVersion": "0.1.0",
+        "collectorFamily": "phonebox-system-monitor",
+        "measurementPath": "local-api",
+        "independenceGroup": "phonebox-system-monitor"
+      },
+      "metric": {
+        "name": "cpu.utilization",
+        "value": 42,
+        "unit": "percent",
+        "scope": "host",
+        "availability": "available"
+      },
+      "observedAt": "2026-12-18T11:59:55Z",
+      "collectedAt": "2026-12-18T11:59:57Z",
+      "sampleCount": 1,
+      "coverage": "complete"
+    }
+  ]
+}
+```
+
+The example is illustrative and its timestamps are historical; an actual sender must supply its current send time and original observation timestamps.
+
+## Validation limits
+
+| Field / rule | Limit |
+|---|---:|
+| Encoded request body | 1 MiB maximum |
+| Observations per batch | 1–256 |
+| Devices in the initial fleet contract | 500 maximum |
+| `deviceId` | 1–128 bytes, non-blank |
+| `sessionId` | 22–64 URL-safe characters |
+| `sequence` | Positive integer |
+| `sentAt` freshness | No more than 5 minutes old |
+| Future clock skew | 30 seconds |
+| Observation IDs | Unique inside one batch |
+
+The decoder rejects unknown JSON fields, multiple JSON values, null/empty observation arrays, invalid observations, duplicate observation IDs, and any observation whose asset identity differs from the batch identity. Observation timestamps more than 30 seconds after `sentAt` are rejected.
+
+The protocol preserves each observation's `observedAt` and `collectedAt`. A fresh transport envelope does not make an old measurement fresh. Relay aggregation must retain per-metric timestamps and must not replace missing or stale values with zero.
+
+## Sessions and replay ordering
+
+A Node creates a cryptographically random session ID (at least 128 bits of entropy), starts that session at sequence 1, and increments the sequence for each later batch. A process restart creates a new session and restarts the sequence at 1.
+
+For each device, the Relay accepts:
+- a strictly increasing sequence in the current session; or
+- sequence 1 in a new session, only when `sentAt` is later than the last accepted batch.
+
+Batches outside the freshness window are rejected before state is changed. The code includes a bounded, process-local replay guard for unit tests and development. **That in-memory guard is not restart-safe and is not suitable as a production replay store.** A production Relay must persist the accepted session, sequence and send timestamp atomically before acknowledging a batch.
+
+## Implemented versus pending
+
+Implemented in `internal/relay`:
+- strict `signal.node-batch.v1` decoder and semantic validator;
+- request and observation-count limits;
+- per-device identity binding and duplicate-ID rejection;
+- transport freshness validation;
+- bounded in-memory replay-ordering primitive with tests.
+
+Still required before any network deployment:
+- TLS listener and certificate lifecycle;
+- per-node credential verification, enrollment, rotation and revocation;
+- durable atomic replay state;
+- per-node rate limits and concurrency bounds;
+- durable or restart-safe latest-state storage and offline/stale derivation;
+- structured redacted audit logging, service configuration and operational runbooks;
+- full security review and live multi-node end-to-end tests.
+
+Do not expose this package as a running Relay or place it on an untrusted network. No Node credential, PhoneBox webhook key or remote command interface is implemented here.
