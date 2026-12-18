@@ -90,3 +90,14 @@ We should not submit a placeholder listing. Once those prerequisites are met, we
 ## When an upstream change would be justified
 
 If the compatibility adapter becomes too fragile or a narrow versioned `pc` export is genuinely needed, open an upstream issue with the exact fields consumed and why. The maintainer invited that approach. Prefer a small documented read-only export interface over a fork.
+
+
+## Local Node command
+
+The first runnable Node path is documented in [docs/NODE.md](NODE.md). It polls the local PhoneBox Agent at a configurable interval (10 seconds by default, 5 seconds minimum), validates the seven allow-listed observations, updates a bounded in-memory snapshot and writes one JSON-array frame per successful poll to stdout.
+
+Example:
+
+    go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 10s
+
+This is a local collection loop only. It does not forward data to a Relay, push to PhoneBox or launch SOPTRAZ diagnostics. Agent 0.11.7 remains source-inspected rather than live-integration-certified; the live fixture is still a release gate.
