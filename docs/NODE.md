@@ -1,6 +1,6 @@
 # Local Signal Node
 
-This is the first runnable single-host Node path. It polls the local PhoneBox Agent and emits validated Observation snapshots. It does not start a Relay, transmit data to another host, execute SOPTRAZ or persist telemetry to disk.
+This is the runnable single-host Node path. `watch-phonebox` polls the local PhoneBox Agent and emits validated Observation snapshots. `publish-fleet` performs one explicit local publish after importing a supplied SOPTRAZ report. Neither command starts a Relay, transmits data to another host, executes SOPTRAZ or persists telemetry to disk.
 
 ## Requirements
 
@@ -31,13 +31,25 @@ Optional flags:
 - --interval: poll interval (default 30s).
 - --once: collect a single frame and exit.
 
+## One-shot local fleet publish
+
+With PhoneBox Agent 0.11.7 running on the same computer and a SOPTRAZ report generated separately, run:
+
+    go run ./cmd/signal publish-fleet --device-id workstation-01 --pc-check-report ./pc-check.json
+
+Use `--pc-check-report -` to read the explicitly supplied report from stdin. Optional flags are `--port`, `--platform` and `--architecture`. The command first validates/imports the report, reads one fresh PhoneBox sample over loopback, checks that the supplied device ID, platform and architecture metadata match, builds a bounded `signal.fleet.v1` summary and publishes it to `soptraz.signal.fleet` with a 90-second TTL. A successful HTTP acknowledgement is required before the command reports success.
+
+The match is an operator-supplied identity label plus platform/architecture consistency; it is not cryptographic proof of physical device identity. The report remains a one-shot snapshot with its own observation timestamp. The generated finding is only `diagnostic-context`, `single-source`, unknown severity and not-rated confidence. It does not compare PhoneBox and SOPTRAZ memory readings, claim corroboration or infer a cause. No SOPTRAZ diagnostic is launched by Signal.
+
+This command is a single-host proof only. There is no networked Relay, remote node authentication, periodic fleet publisher or persistence yet. The PhoneBox 0.11.7 live compatibility test remains a release gate.
+
 ## Output contract
 
 Stdout is newline-delimited JSON. Each line is one complete JSON array of the current in-memory observations, not one metric per line. A consumer can parse each line independently. Stderr receives transient collection errors; failed polls do not emit a new frame. In continuous mode, a transient source error is logged and the next poll is still attempted.
 
 Each successful poll replaces the latest value for the corresponding device, product, adapter and metric key. The store validates a batch before applying any part of it, rejects older samples, returns deterministic sorted snapshots and is capped at 256 observations.
 
-The cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current implementation is single-host output only; TLS transport, credentials, Relay ingestion and fleet aggregation are future milestones.
+The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current implementation includes a one-shot single-host fleet summary and local PhoneBox push, but TLS transport, node credentials, Relay ingestion, multi-node aggregation and fleet persistence remain future milestones.
 
 ## Data and safety boundaries
 
