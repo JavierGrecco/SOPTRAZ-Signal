@@ -2,10 +2,19 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 )
 
 func TestImportPCCheckCommandEmitsFilteredObservations(t *testing.T) {
@@ -109,5 +118,138 @@ func TestWatchPhoneBoxRejectsIntervalsBelowMinimum(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "between 20s and 1h0m0s") {
 		t.Fatalf("expected minimum interval message, got %s", stderr.String())
+	}
+}
+
+
+func TestPublishFleetRequiresDeviceAndReport(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"publish-fleet", "--device-id", "device-01"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run() = %d, want 2; stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "requires --pc-check-report") {
+		t.Fatalf("expected explicit report requirement, got %s", stderr.String())
+	}
+}
+
+func TestPublishFleetRejectsInvalidReportBeforePhoneBoxIO(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "invalid-pc-check.json")
+	if err := os.WriteFile(path, []byte(`{"schema_version":"unsupported"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"publish-fleet", "--device-id", "device-01", "--pc-check-report", path, "--port", "8765"}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("run() = %d, want 1; stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "unsupported SOPTRAZ pc-check schema") {
+		t.Fatalf("expected report validation error before PhoneBox I/O, got %s", stderr.String())
+	}
+}
+
+func TestPublishFleetCommandCollectsImportsAndPublishes(t *testing.T) {
+	var published model.FleetSummary
+	var pushRequests int
+	var mu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/info":
+			if r.Method != http.MethodGet {
+				t.Errorf("/api/info method = %s, want GET", r.Method)
+			}
+			_, _ = w.Write([]byte(`{"version":"0.11.7"}`))
+		case "/api/state":
+			if r.Method != http.MethodGet {
+				t.Errorf("/api/state method = %s, want GET", r.Method)
+			}
+			_, _ = w.Write([]byte(`{"ts":1797591600000,"pc":{"seq":1,"runId":"phonebox-run-1","cpu":42.5,"cpuTemp":51.2,"ramUsedGb":8.1,"ramTotalGb":16,"netDownBps":100,"netUpBps":25,"uptimeSec":3600}}`))
+		case "/api/push/soptraz.signal.fleet":
+			if r.Method != http.MethodPost {
+				t.Errorf("push method = %s, want POST", r.Method)
+			}
+			if got := r.URL.Query().Get("ttl"); got != "90" {
+				t.Errorf("push ttl = %q, want 90", got)
+			}
+			if got := r.Header.Get("Authorization"); got != "" {
+				t.Errorf("unexpected Authorization header: %q", got)
+			}
+			var payload model.FleetSummary
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				t.Errorf("decode published fleet summary: %v", err)
+			}
+			if err := payload.Validate(); err != nil {
+				t.Errorf("published fleet summary invalid: %v", err)
+			}
+			mu.Lock()
+			published = payload
+			pushRequests++
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true,"key":"soptraz.signal.fleet","version":1}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, portText, err := net.SplitHostPort(parsed.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "127.0.0.1" {
+		t.Fatalf("test server host = %q, want 127.0.0.1", host)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	report := `{
+		"schema_version":"1.4.0",
+		"generated_at":"2026-12-18T10:00:00Z",
+		"status":"attention",
+		"host":{"os":"windows","platform":"Windows","architecture":"amd64"},
+		"memory":{"available":true,"used_bytes":8589934592,"used_percent":50},
+		"processes":{"total":10,"inspected":10,"returned":10},
+		"services":{"inspected":5,"returned":1},
+		"device_errors":{"returned":0},
+		"event_logs":{"collection_status":"unsupported","inspected_count":0,"returned_count":0},
+		"collections":{"system":"ok","processes":"ok","services":"ok","device_errors":"unsupported","event_logs":"unsupported"},
+		"findings":[{"severity":"warning"}],
+		"mutations_applied":false,
+		"active_network_tests":false
+	}`
+	reportPath := filepath.Join(t.TempDir(), "pc-check.json")
+	if err := os.WriteFile(reportPath, []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"publish-fleet", "--device-id", "device-01", "--pc-check-report", reportPath,
+		"--platform", "windows", "--architecture", "amd64", "--port", strconv.Itoa(port),
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("run() = %d, stderr = %s", code, stderr.String())
+	}
+	mu.Lock()
+	gotPublished, gotPushRequests := published, pushRequests
+	mu.Unlock()
+	if gotPushRequests != 1 {
+		t.Fatalf("push requests = %d, want 1", gotPushRequests)
+	}
+	if len(gotPublished.Nodes) != 1 || len(gotPublished.Nodes[0].Findings) != 1 {
+		t.Fatalf("unexpected published fleet content: %+v", gotPublished)
+	}
+	finding := gotPublished.Nodes[0].Findings[0]
+	if finding.EvidenceRelation != model.EvidenceSingleSource || finding.Severity != model.FindingSeverityUnknown {
+		t.Fatalf("published finding overstates evidence: %+v", finding)
+	}
+	if !strings.Contains(stdout.String(), "published single-host fleet summary") {
+		t.Fatalf("unexpected success output: %s", stdout.String())
 	}
 }
