@@ -54,7 +54,7 @@ On a computer that runs PhoneBox Agent, Signal reads the local agent at `127.0.0
 
 - root `ts` (Unix milliseconds) as the state-frame timestamp. It is not a per-metric sampling timestamp; Signal records this limitation explicitly;
 - `pc.cpu`, `pc.cpuTemp`;
-- `pc.ramUsedGb`, `pc.ramTotalGb`;
+- `pc.ramUsedGb`, `pc.ramTotalGb` (normalized as GiB; PhoneBox computes these using 1024³ bytes per unit);
 - `pc.netDownBps`, `pc.netUpBps`;
 - `pc.uptimeSec`.
 

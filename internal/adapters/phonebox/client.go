@@ -199,8 +199,8 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 	values := []metricValue{
 		{name: "cpu.utilization", path: "cpu", unit: "percent", value: s.PC.CPU, available: s.PC.CPU != nil},
 		{name: "cpu.temperature", path: "cpuTemp", unit: "celsius", value: s.PC.CPUTemp, available: s.PC.CPUTemp != nil},
-		{name: "memory.used", path: "ramUsedGb", unit: "GB", value: s.PC.RAMUsedGB, available: s.PC.RAMTotalGB > 0},
-		{name: "memory.total", path: "ramTotalGb", unit: "GB", value: s.PC.RAMTotalGB, available: s.PC.RAMTotalGB > 0},
+		{name: "memory.used", path: "ramUsedGb", unit: "GiB", value: s.PC.RAMUsedGB, available: s.PC.RAMTotalGB > 0},
+		{name: "memory.total", path: "ramTotalGb", unit: "GiB", value: s.PC.RAMTotalGB, available: s.PC.RAMTotalGB > 0},
 		{name: "network.download", path: "netDownBps", unit: "bytes/second", value: s.PC.NetDownBps, available: true},
 		{name: "network.upload", path: "netUpBps", unit: "bytes/second", value: s.PC.NetUpBps, available: true},
 		{name: "system.uptime", path: "uptimeSec", unit: "seconds", value: s.PC.UptimeSec, available: true},
