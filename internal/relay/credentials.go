@@ -273,6 +273,9 @@ func (s *FileCredentialStore) Rotate(deviceID string, now time.Time) (string, er
 	if !exists || current.RevokedAt != nil {
 		return "", errors.New("device has no active credential to rotate")
 	}
+	if current.Generation == ^uint64(0) {
+		return "", errors.New("credential generation is exhausted")
+	}
 	token, digest, err := newNodeCredential()
 	if err != nil {
 		return "", err
@@ -351,7 +354,10 @@ func (s *FileCredentialStore) Authenticate(token string) (string, error) {
 			continue
 		}
 		equal := subtle.ConstantTimeCompare(digest[:], stored)
-		active := subtle.ConstantTimeByteEq(boolByte(record.RevokedAt == nil), 1)
+		active := 1
+		if record.RevokedAt != nil {
+			active = 0
+		}
 		if equal&active == 1 {
 			matchedDevice = deviceID
 		}
@@ -484,9 +490,3 @@ func cloneTime(value *time.Time) *time.Time {
 	return &copy
 }
 
-func boolByte(value bool) int {
-	if value {
-		return 1
-	}
-	return 0
-}
