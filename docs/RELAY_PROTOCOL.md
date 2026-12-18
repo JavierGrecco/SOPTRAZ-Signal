@@ -2,7 +2,7 @@
 
 Status: **implemented transport contract; no network ingress is enabled yet**.
 
-This document fixes the first Node-to-Relay payload boundary before exposing a network listener. It is not a deployment guide and does not claim that a Relay server, TLS listener, credential enrollment or durable replay protection exists.
+This document fixes the first Node-to-Relay payload boundary before exposing a network listener. A local per-node credential lifecycle primitive now exists, but there is still no Relay server, TLS listener, network authentication middleware or Node sender.
 
 ## Request target
 
@@ -12,7 +12,7 @@ The planned ingress is:
 
 The request will use a per-node bearer credential in the `Authorization` header over a TLS connection. Credentials must never appear in a URL, body, log line or PhoneBox configuration. The path identity, envelope `deviceId` and every observation's `asset.deviceId` must match exactly.
 
-The HTTP endpoint and authentication middleware are not implemented in this change.
+The HTTP endpoint and authentication middleware are not implemented. The credential registry can enroll, rotate, revoke and verify tokens locally, but no network route or administrative CLI exposes those operations yet.
 
 ## Envelope: `signal.node-batch.v1`
 
@@ -98,11 +98,13 @@ Implemented in `internal/relay`:
 - per-device identity binding and duplicate-ID rejection;
 - transport freshness validation;
 - bounded in-memory replay-ordering primitive for tests;
-- single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests.
+- single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests;
+- file-backed Node credential lifecycle with one-time 256-bit tokens, SHA-256 verifiers, rotation/revocation and constant-time authentication checks.
 
 Still required before any network deployment:
 - TLS listener and certificate lifecycle;
-- per-node credential verification, enrollment, rotation and revocation;
+- TLS listener and HTTP authentication middleware that binds the verified credential device ID to the URL and batch device IDs;
+- a protected administrative enrollment/rotation/revocation workflow and one-time token handoff;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - per-node rate limits and concurrency bounds;
 - durable or restart-safe latest-state storage and offline/stale derivation;
