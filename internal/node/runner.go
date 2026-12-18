@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	MinPollInterval = 5 * time.Second
+	MinPollInterval = 20 * time.Second
 	MaxPollInterval = 1 * time.Hour
 )
 
