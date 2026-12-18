@@ -71,15 +71,40 @@ func TestReadSupportedVersionAndAllowListedPC(t *testing.T) {
 		value string
 		unit  string
 	}{
-		"cpu.utilization": {"31.5", "percent"},
-		"cpu.temperature": {"49", "celsius"},
-		"memory.used":     {"8", "GiB"},
-		"memory.total":    {"16", "GiB"},
+		"cpu.utilization":  {"31.5", "percent"},
+		"cpu.temperature":  {"49", "celsius"},
+		"memory.used":      {"8", "GiB"},
+		"memory.total":     {"16", "GiB"},
 		"network.download": {"1024", "bytes/second"},
 		"network.upload":   {"512", "bytes/second"},
 		"system.uptime":    {"120", "seconds"},
 	}
-
+	seen := make(map[string]bool, len(expectedMetrics))
+	for _, observation := range observations {
+		expected, ok := expectedMetrics[observation.Metric.Name]
+		if !ok {
+			t.Fatalf("unexpected metric from PhoneBox pc allow-list: %q", observation.Metric.Name)
+		}
+		seen[observation.Metric.Name] = true
+		if string(observation.Metric.Value) != expected.value || observation.Metric.Unit != expected.unit {
+			t.Errorf("metric %s = %s %s, want %s %s", observation.Metric.Name, observation.Metric.Value, observation.Metric.Unit, expected.value, expected.unit)
+		}
+		if observation.Coverage != model.CoveragePartial || observation.ObservedAt.UnixMilli() != 1797595200000 {
+			t.Errorf("metric %s lost PhoneBox frame timestamp/partial coverage: observedAt=%s coverage=%s", observation.Metric.Name, observation.ObservedAt, observation.Coverage)
+		}
+		if observation.Producer.IndependenceGroup != "unknown" {
+			t.Errorf("IndependenceGroup = %q, want unknown", observation.Producer.IndependenceGroup)
+		}
+		if strings.Contains(observation.Producer.MeasurementPath, "PRIVATE") {
+			t.Errorf("sensitive state leaked into observation: %+v", observation)
+		}
+		if observation.Metric.Name == "network.download" && !strings.Contains(strings.Join(observation.Limitations, " "), "two successful counter samples") {
+			t.Errorf("network freshness limitation missing: %+v", observation.Limitations)
+		}
+	}
+	if len(seen) != len(expectedMetrics) {
+		t.Fatalf("saw %d distinct metrics, want %d", len(seen), len(expectedMetrics))
+	}
 }
 
 func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
