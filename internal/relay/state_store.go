@@ -17,13 +17,13 @@ import (
 )
 
 const (
-	RelayStateSchemaV1       = "signal.relay-state.v1"
-	MaxRelayStateBytes       = 64 << 20
+	RelayStateSchemaV1        = "signal.relay-state.v1"
+	MaxRelayStateBytes        = 64 << 20
 	MaxNodeStoredObservations = 256
 )
 
 type relayStateFile struct {
-	SchemaVersion string          `json:"schemaVersion"`
+	SchemaVersion string           `json:"schemaVersion"`
 	Nodes         []RelayNodeState `json:"nodes"`
 }
 
@@ -31,12 +31,12 @@ type relayStateFile struct {
 // observations. Keeping them in one snapshot makes sequence acceptance and
 // latest-state persistence one atomic operation.
 type RelayNodeState struct {
-	DeviceID     string               `json:"deviceId"`
-	SessionID    string               `json:"sessionId"`
-	Sequence     uint64               `json:"sequence"`
-	SentAt       time.Time            `json:"sentAt"`
-	LastSeen     time.Time            `json:"lastSeen"`
-	Observations []model.Observation  `json:"observations"`
+	DeviceID     string              `json:"deviceId"`
+	SessionID    string              `json:"sessionId"`
+	Sequence     uint64              `json:"sequence"`
+	SentAt       time.Time           `json:"sentAt"`
+	LastSeen     time.Time           `json:"lastSeen"`
+	Observations []model.Observation `json:"observations"`
 }
 
 type metricIdentity struct {
