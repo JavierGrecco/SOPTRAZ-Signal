@@ -25,7 +25,8 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Implement a bounded local in-memory latest-observation store with atomic batch validation and stale-sample rejection.
 - [x] Implement a bounded, loopback-only PhoneBox fleet publisher client with a fixed push key, a 90-second TTL and a 64 KiB payload cap.
 - [x] Wire the publisher into a one-shot single-host CLI lifecycle that collects fresh PhoneBox state and explicitly imports a supplied SOPTRAZ report.
-- [ ] Build the declarative PhoneBox widget and install guide.
+- [x] Build the declarative PhoneBox widget package with exact push-key permission and an install guide.
+- [ ] Live-install and verify the widget against PhoneBox Agent 0.11.7 on supported panel platforms; retain sanitized fixtures and document platform exclusions.
 - [ ] Verify privacy, size limits, failure handling and compatibility.
 
 **Exit criterion:** a single computer can combine a PhoneBox live snapshot with an explicitly imported SOPTRAZ diagnostic report, show a provenance-aware finding, and render a sanitized summary in PhoneBox. No remote fleet claims yet.
