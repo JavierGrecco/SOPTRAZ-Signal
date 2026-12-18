@@ -3,7 +3,9 @@ package node
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/adapters/phonebox"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
@@ -17,6 +19,10 @@ type PhoneBoxReader interface {
 type PhoneBoxCollector struct {
 	reader PhoneBoxReader
 	asset  model.AssetRef
+
+	mu         sync.Mutex
+	lastRunID  string
+	lastSample int64
 }
 
 func NewPhoneBoxCollector(reader PhoneBoxReader, asset model.AssetRef) (*PhoneBoxCollector, error) {
@@ -39,5 +45,21 @@ func (c *PhoneBoxCollector) Collect(ctx context.Context) ([]model.Observation, e
 	if err != nil {
 		return nil, err
 	}
-	return snapshot.Observations(c.asset)
+	if strings.TrimSpace(snapshot.PC.RunID) == "" || snapshot.PC.Seq < 1 {
+		return nil, errors.New("PhoneBox pc snapshot is missing its runId or positive seq sample identity")
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if snapshot.PC.RunID == c.lastRunID && snapshot.PC.Seq <= c.lastSample {
+		return nil, fmt.Errorf("PhoneBox SystemMonitor sample did not advance (runId unchanged, seq=%d; last=%d)", snapshot.PC.Seq, c.lastSample)
+	}
+
+	observations, err := snapshot.Observations(c.asset)
+	if err != nil {
+		return nil, err
+	}
+	c.lastRunID = snapshot.PC.RunID
+	c.lastSample = snapshot.PC.Seq
+	return observations, nil
 }
