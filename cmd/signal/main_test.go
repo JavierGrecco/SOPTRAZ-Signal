@@ -103,7 +103,7 @@ func TestWatchPhoneBoxRequiresDeviceID(t *testing.T) {
 
 func TestWatchPhoneBoxRejectsIntervalsBelowMinimum(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"watch-phonebox", "--device-id", "device-01", "--interval", "2s"}, &stdout, &stderr)
+	code := run([]string{"watch-phonebox", "--device-id", "device-01", "--interval", "19s"}, &stdout, &stderr)
 	if code != 2 {
 		t.Fatalf("run() = %d, want 2; stderr = %s", code, stderr.String())
 	}
