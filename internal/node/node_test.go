@@ -95,7 +95,7 @@ func TestRunnerOnceEmitsOneSelfContainedFrame(t *testing.T) {
 			testObservation("cpu.utilization", now, now),
 			testObservation("memory.used", now, now),
 		}},
-		Store:  NewStore(), Interval: 10 * time.Second, Output: &output,
+		Store: NewStore(), Interval: 10 * time.Second, Output: &output,
 	}
 
 	if err := runner.Run(context.Background(), true); err != nil {
