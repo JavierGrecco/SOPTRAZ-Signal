@@ -50,7 +50,7 @@ The initial adapter is therefore pinned to the source-inspected PhoneBox Agent v
 
 ### Local input
 
-On a computer that runs PhoneBox Agent, Signal reads the local agent at `127.0.0.1` (default port 8765; custom port may be configured). It extracts only:
+On a computer that runs PhoneBox Agent, Signal reads the local agent at `127.0.0.1` (default port 8765). PhoneBox can save a custom local port in its config; Signal deliberately does not read `config.json`, so the operator must pass the same value with `watch-phonebox --port`. Signal mirrors PhoneBox `AgentEndpoint.Valid`: 1024–65535, excluding the browser bad-port list (including 6000 and 10080). It extracts only:
 
 - root `ts` (Unix milliseconds) as the state-frame timestamp. It is not a per-metric sampling timestamp; Signal records this limitation explicitly;
 - `pc.cpu`, `pc.cpuTemp`;
@@ -58,7 +58,7 @@ On a computer that runs PhoneBox Agent, Signal reads the local agent at `127.0.0
 - `pc.netDownBps`, `pc.netUpBps`;
 - `pc.uptimeSec`.
 
-PhoneBox's network values are byte rates. Its `NetworkRateSampler` reports zero until it has two successful counter reads, then keeps the last good rate when a read fails; the state API has no independent freshness flag. Signal records this as a limitation rather than treating the current value as a freshly sampled independent confirmation. No other state fields are retained or forwarded. The adapter applies response-size and timeout limits, disables proxy use, refuses redirects and dials only the configured loopback address. This initial mapping intentionally omits disk labels, GPU names, host name, media, rules, events and privacy state.
+PhoneBox's `SystemMonitor` samples on its one-second loop. `ramUsedGb` and `ramTotalGb` are calculated from native memory readings using 1024³ bytes per GiB and rounded to 0.1 GiB; `netDownBps` and `netUpBps` are bytes per second. Its `NetworkRateSampler` reports zero until it has two successful counter reads, then keeps the last good rate when a read fails; the state API has no independent freshness flag. The root `ts` dates the serialized state frame, not the exact sampling instant of every metric. Signal records these limitations rather than treating the values as synchronized, fresh or independently corroborating evidence. No other state fields are retained or forwarded. The adapter applies response-size and timeout limits, disables proxy use, refuses redirects and dials only the configured loopback address. This initial mapping intentionally omits disk labels, GPU names, host name, media, rules, events and privacy state.
 
 ### Authentication boundary
 
@@ -95,6 +95,8 @@ Before supporting any new PhoneBox Agent version:
 - test unsupported versions, malformed/oversized responses and redirects;
 - verify push payload size and plugin rendering against the minimum supported PhoneBox release.
 
-## Source overlap
+## Source overlap and numeric comparability
 
-PhoneBox and SOPTRAZ may read the same operating-system counters through different code paths. The PhoneBox adapter currently sets `independenceGroup: "unknown"`. Different product names do not constitute independent evidence. Signal must map the underlying measurement path before a finding may claim corroboration.
+PhoneBox and SOPTRAZ may read the same operating-system counters through different code paths. The PhoneBox adapter and the `pc-check` importer both currently set `independenceGroup: "unknown"` and `coverage: "partial"`. Different product names do not constitute independent evidence.
+
+Although the current field mappings identify PhoneBox RAM as `memory.used` in GiB and SOPTRAZ RAM as `system.memory.used_bytes` in bytes, that alone does not authorize numeric cross-source diagnosis. PhoneBox samples a live native memory reading on its one-second monitor loop and rounds it to 0.1 GiB. SOPTRAZ `pc-check` is a one-shot report assembled from separate collectors; its top-level `generated_at` is report time, not the precise sample time of the memory collector. The two repositories also use different OS collection paths. Until we validate equivalence and timing per OS with real sanitized captures, Signal must not label equal or different RAM values as corroborated or conflicting evidence. The current Node PR therefore contains no correlation engine. A future comparison rule needs a reviewed semantic contract, source-aligned fixtures and explicit per-platform validation.
