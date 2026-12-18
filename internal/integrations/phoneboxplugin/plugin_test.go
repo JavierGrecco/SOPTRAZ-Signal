@@ -160,7 +160,6 @@ func TestPhoneBoxPluginUsesTextRenderingAndNoActiveCapabilities(t *testing.T) {
 	}
 }
 
-
 func TestPhoneBoxPluginPackageFitsUpstreamLimits(t *testing.T) {
 	dir := bundleDir(t)
 	if filepath.Base(dir) != "soptraz-signal" {
