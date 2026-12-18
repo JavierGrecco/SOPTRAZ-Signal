@@ -107,7 +107,7 @@ func TestWatchPhoneBoxRejectsIntervalsBelowMinimum(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("run() = %d, want 2; stderr = %s", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "between 5s and 1h0m0s") {
+	if !strings.Contains(stderr.String(), "between 20s and 1h0m0s") {
 		t.Fatalf("expected minimum interval message, got %s", stderr.String())
 	}
 }
