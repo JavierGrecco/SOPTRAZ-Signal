@@ -152,7 +152,6 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-
 func runPublishFleet(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("publish-fleet", flag.ContinueOnError)
 	flags.SetOutput(stderr)
