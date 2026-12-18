@@ -1,22 +1,16 @@
 {
   "name": "SOPTRAZ Signal",
   "description": "A read-only view of the latest SOPTRAZ Signal fleet summary.",
-  "widgets": {
-    "fleet": {
-      "name": "Fleet summary",
-      "desc": "Latest local Signal summary and diagnostic context."
-    }
-  },
-  "ui": {
-    "unavailable": "Unavailable",
-    "invalid_value": "Invalid value",
-    "diagnostic_context": "Diagnostic context",
-    "no_data": "No fleet summary has been pushed to this PhoneBox agent.",
-    "empty_fleet": "The fleet summary contains no nodes.",
-    "waiting": "Waiting for data",
-    "updated": "Updated",
-    "received": "Received",
-    "more_metrics": "more metrics",
-    "more_nodes": "more nodes"
-  }
+  "widgets.fleet.name": "Fleet summary",
+  "widgets.fleet.desc": "Latest local Signal summary and diagnostic context.",
+  "ui.unavailable": "Unavailable",
+  "ui.invalid_value": "Invalid value",
+  "ui.diagnostic_context": "Diagnostic context",
+  "ui.no_data": "No fleet summary has been pushed to this PhoneBox agent.",
+  "ui.empty_fleet": "The fleet summary contains no nodes.",
+  "ui.waiting": "Waiting for data",
+  "ui.updated": "Updated",
+  "ui.received": "Received",
+  "ui.more_metrics": "more metrics",
+  "ui.more_nodes": "more nodes"
 }
