@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JavierGrecco/SOPTRAZ-Signal/blob/main/schemas/fleet-summary.schema.json",
+  "title": "SOPTRAZ Signal Fleet Summary v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generatedAt", "nodes"],
+  "properties": {
+    "schemaVersion": { "const": "signal.fleet.v1" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "nodes": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["deviceId", "status", "lastSeen", "metrics", "findings"],
+        "properties": {
+          "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "alias": { "type": "string", "maxLength": 128 },
+          "platform": { "type": "string", "maxLength": 64 },
+          "status": { "enum": ["online", "stale", "offline", "unknown"] },
+          "lastSeen": { "type": ["string", "null"], "format": "date-time" },
+          "metrics": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "value", "unit", "availability", "observedAt"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "value": { "oneOf": [{ "type": "number" }, { "type": "string" }, { "type": "boolean" }, { "type": "null" }] },
+                "unit": { "type": "string", "minLength": 1, "maxLength": 32 },
+                "availability": { "enum": ["available", "partial", "unknown", "unavailable", "unsupported", "blocked", "error"] },
+                "observedAt": { "type": "string", "format": "date-time" }
+              }
+            }
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 32,
+            "items": { "$ref": "finding.schema.json" }
+          }
+        }
+      }
+    }
+  }
+}

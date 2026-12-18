@@ -1,0 +1,22 @@
+# Go build/test output
+/bin/
+/dist/
+/build/
+*.test
+*.out
+coverage.*
+
+# Local runtime state and credentials
+/data/
+/state/
+/secrets/
+*.token
+*.key
+.env
+.env.*
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

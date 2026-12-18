@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JavierGrecco/SOPTRAZ-Signal/blob/main/schemas/node-batch.schema.json",
+  "title": "SOPTRAZ Signal Node Batch v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "nodeId", "sessionId", "sequence", "sentAt", "observations"],
+  "properties": {
+    "schemaVersion": { "const": "signal.node-batch.v1" },
+    "nodeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Random session identifier regenerated when the Node process starts." },
+    "sequence": { "type": "integer", "minimum": 0 },
+    "sentAt": { "type": "string", "format": "date-time" },
+    "observations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": { "$ref": "observation.schema.json" }
+    }
+  }
+}
