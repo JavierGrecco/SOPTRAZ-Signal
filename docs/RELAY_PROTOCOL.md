@@ -86,7 +86,9 @@ For each device, the Relay accepts:
 - a strictly increasing sequence in the current session; or
 - sequence 1 in a new session, only when `sentAt` is later than the last accepted batch.
 
-Batches outside the freshness window are rejected before state is changed. The code includes a bounded, process-local replay guard for unit tests and development. **That in-memory guard is not restart-safe and is not suitable as a production replay store.** A production Relay must persist the accepted session, sequence and send timestamp atomically before acknowledging a batch.
+Batches outside the freshness window are rejected before state is changed. The package includes a bounded process-local guard for tests and a file-backed snapshot guard. The file-backed guard serializes one writer with an exclusive `.lock` file, stores at most 500 device positions, writes a same-directory temporary snapshot, syncs it and replaces the previous snapshot before accepting the in-memory position. It reloads sequence/session positions after a normal process restart. On Unix it rejects group/world-writable state directories and tightens the state file to mode 0600; on Windows, the operator must secure the directory with filesystem ACLs because `os.FileMode` does not represent the full ACL. An unclean shutdown can leave a stale lock; the lock must not be deleted until an operator verifies that no Relay process is active.
+
+The file guard is single-process only, does not provide multi-host coordination or database-grade transaction semantics, and is not yet wired into a Relay service. It is a durable local checkpoint for development/early deployment validation, not approval to expose an unauthenticated network listener. A production Relay must use a reviewed durable atomic replay store (for example a transactional database) before acknowledging authenticated batches.
 
 ## Implemented versus pending
 
@@ -95,15 +97,16 @@ Implemented in `internal/relay`:
 - request and observation-count limits;
 - per-device identity binding and duplicate-ID rejection;
 - transport freshness validation;
-- bounded in-memory replay-ordering primitive with tests.
+- bounded in-memory replay-ordering primitive for tests;
+- single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests.
 
 Still required before any network deployment:
 - TLS listener and certificate lifecycle;
 - per-node credential verification, enrollment, rotation and revocation;
-- durable atomic replay state;
+- production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - per-node rate limits and concurrency bounds;
 - durable or restart-safe latest-state storage and offline/stale derivation;
 - structured redacted audit logging, service configuration and operational runbooks;
 - full security review and live multi-node end-to-end tests.
 
-Do not expose this package as a running Relay or place it on an untrusted network. No Node credential, PhoneBox webhook key or remote command interface is implemented here.
+Do not expose this package as a running Relay or place it on an untrusted network. The file guard is not a replacement for authentication, TLS, rate limiting or reviewed production storage. No Node credential, PhoneBox webhook key or remote command interface is implemented here.
