@@ -273,6 +273,9 @@ func (s *FileCredentialStore) Rotate(deviceID string, now time.Time) (string, er
 	if !exists || current.RevokedAt != nil {
 		return "", errors.New("device has no active credential to rotate")
 	}
+	if !now.After(current.IssuedAt) {
+		return "", errors.New("credential rotation time must advance beyond issue time")
+	}
 	if current.Generation == ^uint64(0) {
 		return "", errors.New("credential generation is exhausted")
 	}
