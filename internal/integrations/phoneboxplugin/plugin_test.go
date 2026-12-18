@@ -160,6 +160,14 @@ func TestPhoneBoxPluginLocaleAndDocumentationArePresent(t *testing.T) {
 	if decoded["name"] != "SOPTRAZ Signal" {
 		t.Fatalf("locale name = %v", decoded["name"])
 	}
+	for _, key := range []string{"widgets.fleet.name", "ui.unavailable", "ui.no_data"} {
+		if _, ok := decoded[key]; !ok {
+			t.Fatalf("flat locale key %q is missing", key)
+		}
+	}
+	if _, nested := decoded["ui"]; nested {
+		t.Fatal("plugin locale keys must be flat, not nested")
+	}
 	for _, relative := range []string{
 		filepath.Join("..", "..", "..", "docs", "PHONEBOX_WIDGET.md"),
 		filepath.Join("..", "..", "..", "integrations", "phonebox", "plugin", "soptraz-signal", "README.md"),
