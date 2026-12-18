@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` Relay transport envelope and test/development replay primitive are now implemented on the Relay protocol work branch; there is still no network listener, Node sender, durable replay store or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` Relay transport envelope and a process-local replay-ordering primitive are implemented; there is still no network listener, Node sender, durable replay store or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
 
 ## Why Signal exists
 
