@@ -40,24 +40,24 @@ type RelayNodeState struct {
 }
 
 type metricIdentity struct {
-	product           model.Product
-	adapterID         string
-	measurementPath   string
-	name              string
-	scope             model.Scope
-	scopeID           string
+	product         model.Product
+	adapterID       string
+	measurementPath string
+	name            string
+	scope           model.Scope
+	scopeID         string
 }
 
 // FileRelayStateStore is a single-process local snapshot store. It atomically
 // persists per-device replay position together with that device's latest
 // metric observations. It is not a multi-instance database.
 type FileRelayStateStore struct {
-	mu        sync.Mutex
-	path      string
-	lockPath  string
-	lockFile  *os.File
-	nodes     map[string]RelayNodeState
-	closed    bool
+	mu       sync.Mutex
+	path     string
+	lockPath string
+	lockFile *os.File
+	nodes    map[string]RelayNodeState
+	closed   bool
 }
 
 // OpenFileRelayStateStore opens or creates a private, single-process Relay
