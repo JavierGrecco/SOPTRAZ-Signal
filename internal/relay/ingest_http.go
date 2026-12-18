@@ -3,11 +3,9 @@ package relay
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -258,9 +256,5 @@ func writeIngestJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		_ = fmt.Errorf("encode Relay ingest response: %w", err)
-	}
+	_ = json.NewEncoder(w).Encode(value)
 }
-
-var _ = strconv.Itoa
