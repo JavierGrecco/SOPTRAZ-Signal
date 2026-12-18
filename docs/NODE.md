@@ -19,16 +19,16 @@ A successful run writes one JSON array containing the seven allow-listed PhoneBo
 
 ## Poll continuously
 
-    go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 10s
+    go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 30s
 
-The first poll happens immediately. Later polls are sequential and use the configured interval. The default is 10 seconds; the accepted range is 5 seconds to 1 hour. Press Ctrl+C to stop cleanly.
+The first poll happens immediately. Later polls are sequential and use the configured interval. The default is 30 seconds; the accepted range is 20 seconds to 1 hour. PhoneBox's state read marks the panel as recently reading PC metrics for a 15-second GPU-demand window; the larger minimum avoids Signal itself keeping that window continuously active. Press Ctrl+C to stop cleanly.
 
 Optional flags:
 
 - --port: local PhoneBox Agent port (default 8765). It must follow PhoneBox's own `AgentEndpoint.Valid` rule: 1024–65535, excluding browser-blocked ports such as 6000 and 10080.
 - --platform: asset platform (detected by default; Darwin is normalized to macos).
 - --architecture: asset architecture (detected by default).
-- --interval: poll interval (default 10s).
+- --interval: poll interval (default 30s).
 - --once: collect a single frame and exit.
 
 ## Output contract
