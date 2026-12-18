@@ -29,7 +29,9 @@ The discussion issue was closed by the maintainer to keep the tracker tidy; this
 
 The optional adapter connects only to `127.0.0.1` on the PhoneBox local agent port (8765 by default). It reads `GET /api/info` first and retains only the `version` field. The initial explicit allow-list contains **PhoneBox Agent 0.11.7**. If the version is missing or differs, Signal refuses to read state until that version is tested and added deliberately.
 
-For a supported version, the adapter reads `GET /api/state` and retains the root frame timestamp plus an allow-listed subset of `pc`. The root `ts` is generated while the response is assembled; it is not the measurement timestamp of the cached `pc` values. Signal uses its own collection time as an explicit timestamp proxy and uses `pc.runId` plus `pc.seq` to identify and suppress repeated or regressing SystemMonitor samples. It does not present repeated state frames as new measurements:
+For a supported version, the adapter reads `GET /api/state` and retains the root frame timestamp plus an allow-listed subset of `pc`. The root `ts` is generated while the response is assembled; it is not the measurement timestamp of the cached `pc` values. Signal uses its own collection time as an explicit timestamp proxy and uses `pc.runId` plus `pc.seq` to identify and suppress repeated or regressing SystemMonitor samples. It does not present repeated state frames as new measurements. Reading `/api/state` also calls `SystemMonitor.Read()`, which marks the panel as recently reading PC metrics; PhoneBox's GPU demand window is 15 seconds, so a polling interval shorter than that can keep GPU sampling active whenever an enabled widget requests GPU data. Signal therefore defaults to 30 seconds and enforces a 20-second minimum. A single read can still activate that window for up to 15 seconds.
+
+
 
 - CPU utilization and temperature;
 - RAM used and total;
@@ -94,10 +96,10 @@ If the compatibility adapter becomes too fragile or a narrow versioned `pc` expo
 
 ## Local Node command
 
-The first runnable Node path is documented in [docs/NODE.md](NODE.md). It polls the local PhoneBox Agent at a configurable interval (10 seconds by default, 5 seconds minimum), validates the seven allow-listed observations, updates a bounded in-memory snapshot and writes one JSON-array frame per successful poll to stdout.
+The first runnable Node path is documented in [docs/NODE.md](NODE.md). It polls the local PhoneBox Agent at a configurable interval (30 seconds by default, 20 seconds minimum), validates the seven allow-listed observations, updates a bounded in-memory snapshot and writes one JSON-array frame per successful poll to stdout.
 
 Example:
 
-    go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 10s
+    go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 30s
 
 This is a local collection loop only. It does not forward data to a Relay, push to PhoneBox or launch SOPTRAZ diagnostics. Agent 0.11.7 remains source-inspected rather than live-integration-certified; the live fixture is still a release gate.
