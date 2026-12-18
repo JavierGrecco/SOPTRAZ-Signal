@@ -37,7 +37,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Add freshness checks and a bounded in-memory replay-ordering primitive for tests.
 - [x] Add a bounded single-process file-backed replay checkpoint with an exclusive lock, synced snapshots and restart-recovery tests. This is not multi-instance/database-grade production replay protection.
 - [x] Implement a local per-node credential registry with 256-bit one-time tokens, stored SHA-256 verifiers, rotation, revocation and constant-time verification; no HTTP/admin interface is wired yet.
-- [x] Implement the reusable authorization check that binds the verified credential identity to the URL path and batch envelope.
+- [ ] Implement HTTP identity binding that matches the verified credential to both the URL path and batch envelope.
 - [ ] Implement TLS Relay ingress and HTTP middleware that invokes the authorization check before replay/fleet mutation.
 - [ ] Add a remote/central administrative enrollment workflow; current credential lifecycle commands are local-only.
 - [x] Add a combined single-process state snapshot that atomically persists replay position and latest observations together; tests cover restart recovery and replay rejection.
