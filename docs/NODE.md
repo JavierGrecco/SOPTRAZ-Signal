@@ -9,7 +9,7 @@ This is the first runnable single-host Node path. It polls the local PhoneBox Ag
 - The initial compatibility allow-list is exactly PhoneBox Agent 0.11.7. This version has been source-inspected, but a live 0.11.7 end-to-end run and sanitized fixture are still outstanding.
 - An opaque device identifier assigned by the operator.
 
-The adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list.
+The adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list. PhoneBox uses the port saved in its local settings (8765 by default); Signal does not read PhoneBox config.json. When the saved port is custom, pass the same value with `--port`.
 
 ## Run one frame
 
@@ -25,7 +25,7 @@ The first poll happens immediately. Later polls are sequential and use the confi
 
 Optional flags:
 
-- --port: local PhoneBox Agent port (default 8765).
+- --port: local PhoneBox Agent port (default 8765). It must follow PhoneBox's own `AgentEndpoint.Valid` rule: 1024–65535, excluding browser-blocked ports such as 6000 and 10080.
 - --platform: asset platform (detected by default; Darwin is normalized to macos).
 - --architecture: asset architecture (detected by default).
 - --interval: poll interval (default 10s).
@@ -41,7 +41,7 @@ The cache is in-memory only. It is not durable, it is lost on restart, and it do
 
 ## Data and safety boundaries
 
-The Node reads only the allow-listed PhoneBox pc values: CPU utilization and temperature, RAM used and total, network download and upload rates, and uptime. The adapter also carries the PhoneBox frame timestamp and explicitly records that it is not a per-metric sampling timestamp.
+The Node reads only the allow-listed PhoneBox pc values: CPU utilization and temperature, RAM used and total, network download and upload rates, and uptime. PhoneBox samples these values on its own one-second SystemMonitor loop; RAM is rounded to 0.1 GiB and network rates are bytes per second. The adapter also carries the PhoneBox root frame timestamp and explicitly records that it is not a per-metric sampling timestamp.
 
 It does not read PhoneBox credentials, host name, disks, GPU names, events, rules, media or privacy fields. Network rates preserve the adapter's known freshness limitation. Missing CPU values remain unknown rather than being converted to zero.
 
