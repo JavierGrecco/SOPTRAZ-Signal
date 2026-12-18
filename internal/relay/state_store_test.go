@@ -2,7 +2,6 @@ package relay
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -221,7 +220,8 @@ func TestFileRelayStateStoreRejectsCorruptSnapshot(t *testing.T) {
 }
 
 func TestFileRelayStateStoreConcurrentDevicesAndCapacity(t *testing.T) {
-	store, err := OpenFileRelayStateStore(filepath.Join(t.TempDir(), "state.json"))
+	path := filepath.Join(t.TempDir(), "state.json")
+	store, err := OpenFileRelayStateStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
