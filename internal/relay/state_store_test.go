@@ -251,7 +251,7 @@ func TestFileRelayStateStoreConcurrentDevicesAndCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := OpenFileRelayStateStore(filepath.Join(filepath.Dir(store.path), filepath.Base(store.path)))
+	reopened, err := OpenFileRelayStateStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,9 +310,10 @@ func TestFileRelayStateStoreRejectsFullObservationSetWithoutPartialWrite(t *test
 	defer func() { _ = store.Close() }()
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	batch := validNodeBatch(now)
+	template := batch.Observations[0]
 	batch.Observations = make([]model.Observation, MaxNodeStoredObservations)
 	for index := range batch.Observations {
-		observation := batch.Observations[0]
+		observation := template
 		observation.ID = fmt.Sprintf("obs-%03d", index)
 		observation.Metric.Name = fmt.Sprintf("metric.%03d", index)
 		observation.Metric.Value = json.RawMessage("1")
