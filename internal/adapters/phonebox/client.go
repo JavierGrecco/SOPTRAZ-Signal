@@ -19,10 +19,10 @@ import (
 )
 
 const (
-	DefaultAgentPort      = 8765
+	DefaultAgentPort          = 8765
 	InitialPinnedAgentVersion = "0.11.7"
-	MaxInfoResponseBytes  = 32 * 1024
-	MaxStateResponseBytes = 256 * 1024
+	MaxInfoResponseBytes      = 32 * 1024
+	MaxStateResponseBytes     = 256 * 1024
 )
 
 var supportedAgentVersions = map[string]struct{}{
