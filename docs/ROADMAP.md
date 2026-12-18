@@ -36,8 +36,9 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Define and strictly validate `signal.node-batch.v1`: bounded body and observation count, per-device identity binding, unique observation IDs and timestamp sanity.
 - [x] Add freshness checks and a bounded in-memory replay-ordering primitive for tests.
 - [x] Add a bounded single-process file-backed replay checkpoint with an exclusive lock, synced snapshots and restart-recovery tests. This is not multi-instance/database-grade production replay protection.
-- [ ] Implement TLS Relay ingress and per-node credentials.
-- [ ] Add node enrollment, rotation and revocation.
+- [x] Implement a local per-node credential registry with 256-bit one-time tokens, stored SHA-256 verifiers, rotation, revocation and constant-time verification; no HTTP/admin interface is wired yet.
+- [ ] Implement TLS Relay ingress and bind authenticated credential identity to the batch/device path.
+- [ ] Add a protected administrative enrollment and one-time token delivery workflow.
 - [ ] Wire replay persistence into authenticated ingress and use reviewed transactional storage for production/multi-instance deployments.
 - [ ] Add per-node schema, size, rate, freshness, sequence and replay enforcement.
 - [ ] Track last-seen and stale/offline states without converting missing data to zero.
