@@ -120,7 +120,7 @@ func TestRunnerOnceReturnsCollectionError(t *testing.T) {
 	var output bytes.Buffer
 	runner := Runner{
 		Source: fixedCollector{err: errors.New("PhoneBox unavailable")},
-		Store:  NewStore(), Interval: 10 * time.Second, Output: &output,
+		Store:  NewStore(), Interval: 30 * time.Second, Output: &output,
 	}
 	if err := runner.Run(context.Background(), true); err == nil || !strings.Contains(err.Error(), "PhoneBox unavailable") {
 		t.Fatalf("Run() error = %v, want collection error", err)
@@ -130,10 +130,10 @@ func TestRunnerOnceReturnsCollectionError(t *testing.T) {
 	}
 }
 
-func TestRunnerRejectsIntervalsBelowFiveSeconds(t *testing.T) {
+func TestRunnerRejectsIntervalsBelowMinimum(t *testing.T) {
 	runner := Runner{
 		Source: fixedCollector{observations: []model.Observation{}},
-		Store:  NewStore(), Interval: time.Second, Output: &bytes.Buffer{},
+		Store:  NewStore(), Interval: 19 * time.Second, Output: &bytes.Buffer{},
 	}
 	if err := runner.Run(context.Background(), true); err == nil {
 		t.Fatal("expected a too-fast poll interval to be rejected")
