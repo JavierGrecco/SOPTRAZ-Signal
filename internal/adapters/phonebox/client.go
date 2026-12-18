@@ -255,6 +255,7 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 			"PhoneBox /api/state is a panel state contract; only an explicitly allow-listed agent version is admitted; live compatibility verification is still pending.",
 			"The root ts is assigned while the state response is assembled, not when pc metrics are sampled; observedAt therefore uses Signal's collection-time proxy rather than a source sampling timestamp.",
 			"pc.runId and pc.seq identify the SystemMonitor sample; Signal suppresses repeated or regressing samples and does not treat a repeated frame as fresh evidence.",
+			"Reading /api/state invokes SystemMonitor.Read() and marks PhoneBox's panel as recently reading PC metrics; when a configured widget requests GPU data, that may activate the 15-second GPU-demand window. Signal's 20-second minimum polling interval avoids continuously refreshing that window itself.",
 			"Underlying measurement independence has not been established; this observation cannot independently corroborate another collector.",
 		}
 		if metric.name == "network.download" || metric.name == "network.upload" {
