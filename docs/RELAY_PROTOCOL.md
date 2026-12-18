@@ -74,7 +74,7 @@ The example is illustrative and its timestamps are historical; an actual sender 
 | Future clock skew | 30 seconds |
 | Observation IDs | Unique inside one batch |
 
-The decoder rejects unknown JSON fields, multiple JSON values, null/empty observation arrays, invalid observations, duplicate observation IDs, and any observation whose asset identity differs from the batch identity. Observation timestamps more than 30 seconds after `sentAt` are rejected.
+The decoder rejects unknown JSON fields, multiple JSON values, null/empty observation arrays, invalid observations, duplicate observation IDs, and any observation whose asset identity differs from the batch identity. Observation timestamps more than 30 seconds after `sentAt` are rejected. `DecodeNodeBatch` does not use a wall clock: an ingress must call `ValidateFreshness(now)` after decoding and before changing replay or fleet state. `MemoryReplayGuard.Accept` performs both checks for development/tests.
 
 The protocol preserves each observation's `observedAt` and `collectedAt`. A fresh transport envelope does not make an old measurement fresh. Relay aggregation must retain per-metric timestamps and must not replace missing or stale values with zero.
 
