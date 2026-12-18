@@ -34,10 +34,12 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 ## M2 — Secure multi-machine relay
 
 - [x] Define and strictly validate `signal.node-batch.v1`: bounded body and observation count, per-device identity binding, unique observation IDs and timestamp sanity.
-- [x] Add freshness checks and a bounded in-memory replay-ordering primitive for tests/development. This is not durable and does not satisfy the production replay-protection release gate.
+- [x] Add freshness checks and a bounded in-memory replay-ordering primitive for tests.
+- [x] Add a bounded single-process file-backed replay checkpoint with an exclusive lock, synced snapshots and restart-recovery tests. This is not multi-instance/database-grade production replay protection.
 - [ ] Implement TLS Relay ingress and per-node credentials.
 - [ ] Add node enrollment, rotation and revocation.
-- [ ] Add durable schema, size, rate, freshness, sequence and replay checks.
+- [ ] Wire replay persistence into authenticated ingress and use reviewed transactional storage for production/multi-instance deployments.
+- [ ] Add per-node schema, size, rate, freshness, sequence and replay enforcement.
 - [ ] Track last-seen and stale/offline states without converting missing data to zero.
 - [ ] Aggregate several devices and expose a fleet summary.
 - [ ] Keep PhoneBox output on loopback at the Relay host.
