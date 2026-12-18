@@ -145,9 +145,19 @@ func TestObservationsKeepMissingCPUAsUnknownNotZero(t *testing.T) {
 	t.Fatal("cpu.utilization observation not found")
 }
 
-func TestNewClientRejectsNonPort(t *testing.T) {
-	if _, err := NewClient(80); err == nil {
-		t.Fatal("expected port below 1024 to be rejected")
+func TestNewClientRejectsPortsOutsidePhoneBoxAgentContract(t *testing.T) {
+	for _, port := range []int{80, 1023, 65536, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080} {
+		if _, err := NewClient(port); err == nil {
+			t.Errorf("NewClient(%d) succeeded; PhoneBox Agent rejects this port", port)
+		}
+	}
+}
+
+func TestNewClientAcceptsPhoneBoxAgentValidPorts(t *testing.T) {
+	for _, port := range []int{1024, 8765, 18765, 65535} {
+		if _, err := NewClient(port); err != nil {
+			t.Errorf("NewClient(%d) error = %v", port, err)
+		}
 	}
 }
 
