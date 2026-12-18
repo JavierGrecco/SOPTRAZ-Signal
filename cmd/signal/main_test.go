@@ -363,3 +363,23 @@ func TestRelayCredentialCLIRequiresStateAndDevice(t *testing.T) {
 		t.Fatalf("missing device ID exit = %d, want 2", code)
 	}
 }
+
+func TestRelayServeCLIRequiresCredentialStateAndTLSFiles(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"relay", "serve"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing Relay serve flags exit = %d, want 2", code)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{
+		"relay", "serve",
+		"--credential-file", filepath.Join(t.TempDir(), "credentials.json"),
+		"--state-file", filepath.Join(t.TempDir(), "relay-state.json"),
+		"--tls-cert", filepath.Join(t.TempDir(), "cert.pem"),
+	}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing TLS private key exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--tls-key") {
+		t.Fatalf("missing-key error does not identify the required flag: %s", stderr.String())
+	}
+}
