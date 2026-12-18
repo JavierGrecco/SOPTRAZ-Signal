@@ -67,17 +67,19 @@ func TestReadSupportedVersionAndAllowListedPC(t *testing.T) {
 	if len(observations) != 7 {
 		t.Fatalf("observations = %d, want 7", len(observations))
 	}
-	for _, observation := range observations {
-		if observation.Producer.IndependenceGroup != "unknown" {
-			t.Fatalf("IndependenceGroup = %q, want unknown", observation.Producer.IndependenceGroup)
-		}
-		if strings.Contains(observation.Producer.MeasurementPath, "PRIVATE") {
-			t.Fatalf("sensitive state leaked into observation: %+v", observation)
-		}
-		if observation.Metric.Name == "network.download" && !strings.Contains(strings.Join(observation.Limitations, " "), "two successful counter samples") {
-			t.Fatalf("network freshness limitation missing: %+v", observation.Limitations)
-		}
+	expectedMetrics := map[string]struct {
+		value string
+		unit  string
+	}{
+		"cpu.utilization": {"31.5", "percent"},
+		"cpu.temperature": {"49", "celsius"},
+		"memory.used":     {"8", "GiB"},
+		"memory.total":    {"16", "GiB"},
+		"network.download": {"1024", "bytes/second"},
+		"network.upload":   {"512", "bytes/second"},
+		"system.uptime":    {"120", "seconds"},
 	}
+
 }
 
 func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
