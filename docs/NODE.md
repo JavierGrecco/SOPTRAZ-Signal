@@ -41,7 +41,7 @@ The cache is in-memory only. It is not durable, it is lost on restart, and it do
 
 ## Data and safety boundaries
 
-The Node reads only the allow-listed PhoneBox pc values: CPU utilization and temperature, RAM used and total, network download and upload rates, and uptime. PhoneBox samples these values on its own one-second SystemMonitor loop; RAM is rounded to 0.1 GiB and network rates are bytes per second. The adapter also carries the PhoneBox root frame timestamp and explicitly records that it is not a per-metric sampling timestamp.
+The Node reads only the allow-listed PhoneBox pc values: CPU utilization and temperature, RAM used and total, network download and upload rates, and uptime. PhoneBox's SystemMonitor publishes these values on its own one-second loop; RAM is rounded to 0.1 GiB and network rates are bytes per second. The root /api/state.ts value is generated when the response is assembled, not when the cached pc metrics were sampled. Signal therefore uses its collection time as an explicit timestamp proxy and checks pc.runId + pc.seq so an unchanged sample is not emitted as fresh evidence.
 
 It does not read PhoneBox credentials, host name, disks, GPU names, events, rules, media or privacy fields. Network rates preserve the adapter's known freshness limitation. Missing CPU values remain unknown rather than being converted to zero.
 
