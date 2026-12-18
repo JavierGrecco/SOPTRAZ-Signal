@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,11 +53,13 @@ func bundleDir(t *testing.T) string {
 
 func readBundleFile(t *testing.T, dir, name string, maxBytes int64) []byte {
 	t.Helper()
-	if filepath.IsAbs(name) || filepath.Clean(name) != name || strings.HasPrefix(name, "..") {
+	cleanName := path.Clean(name)
+	if path.IsAbs(name) || cleanName != name || cleanName == ".." ||
+		strings.HasPrefix(cleanName, "../") || strings.Contains(name, "\\") {
 		t.Fatalf("unsafe plugin path %q", name)
 	}
-	path := filepath.Join(dir, name)
-	data, err := os.ReadFile(path)
+	filePath := filepath.Join(dir, filepath.FromSlash(name))
+	data, err := os.ReadFile(filePath)
 	if err != nil {
 		t.Fatalf("read plugin file %q: %v", name, err)
 	}
