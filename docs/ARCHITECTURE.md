@@ -65,7 +65,7 @@ The diagram shows the target fleet topology, not the current release state. Toda
 
 ## 5. Initial operational limits
 
-- The PhoneBox Node defaults to a 10-second interval, enforces a 5-second minimum and polls sequentially so requests never overlap. Respect each source's own sampling and freshness.
+- The PhoneBox Node defaults to a 30-second interval, enforces a 20-second minimum and polls sequentially. The minimum avoids keeping PhoneBox's 15-second GPU-demand window continuously active.
 - Do not run `pc-check`, event-log collection or disk diagnostics every 10 seconds. These remain explicit snapshots or slower, policy-controlled jobs.
 - The current Node cache holds at most 256 latest observations in process memory; it is not persisted and is lost on restart. The future Relay will keep only the latest node status in memory in its first release. Restart recovery is achieved by nodes resending their current snapshot.
 - Mark a node stale/offline based on last-seen time; never replace missing readings with zero.

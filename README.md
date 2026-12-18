@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation contract, strict validator, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command and bounded in-memory latest-state cache are implemented. A networked Relay, SOPTRAZ continuous telemetry stream and declarative PhoneBox plugin are not yet available.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache and loopback-only fleet publisher client are implemented. The publisher is not yet wired into a running Relay; SOPTRAZ continuous telemetry and the declarative PhoneBox plugin are also pending.
 
 ## Why Signal exists
 
@@ -64,6 +64,7 @@ The repository currently provides:
 - a PhoneBox loopback client that checks the agent version (initial source-inspected pin: 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
 - a local Signal Node command (`watch-phonebox`) with sequential configurable polling, a 256-observation in-memory latest-state cache, stale-sample rejection and self-contained NDJSON frames;
 - a 20-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
+- a typed fleet-summary contract and a loopback-only PhoneBox publisher client for the Relay (90-second expiry, fixed key and bounded payload);
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 

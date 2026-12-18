@@ -44,9 +44,11 @@ The PhoneBox phone key and webhook key are not used. A paired phone uses its own
 
 ## Signal to PhoneBox (local output)
 
-The Relay publishes an allow-listed fleet summary to `POST /api/push/soptraz.signal.fleet` on a PhoneBox agent running on the same host. Local senders do not need the webhook key.
+The intended Relay publishes an allow-listed fleet summary to `POST /api/push/soptraz.signal.fleet` on a PhoneBox agent running on the same host. The Signal publisher client now validates the typed fleet-summary contract, caps the serialized body at PhoneBox's 64 KiB input limit, uses a fixed key and sets a 90-second TTL so an abandoned value expires. It checks the HTTP response and the returned key/version acknowledgement.
 
-Remote Nodes send only to Signal Relay with their own per-node credentials. They never call PhoneBox's webhook endpoint and never receive the global PhoneBox webhook key.
+The publisher is loopback-only in production and sends no Authorization token. PhoneBox classifies `/api/push` as a webhook for network senders; local loopback senders do not need the webhook key. This is an implemented adapter, not a running Relay or an end-to-end published fleet value.
+
+Remote Nodes must send only to Signal Relay with their own per-node credentials. They must never call PhoneBox's webhook endpoint and never receive the global PhoneBox webhook key.
 
 ## Why the PhoneBox plugin is not the companion
 

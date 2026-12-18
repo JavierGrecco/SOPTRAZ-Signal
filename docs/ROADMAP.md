@@ -23,7 +23,8 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [ ] Agree a stable SOPTRAZ export contract; do not depend on internal packages.
 - [ ] Create deterministic comparison rules with conflict/partial/stale outcomes.
 - [x] Implement a bounded local in-memory latest-observation store with atomic batch validation and stale-sample rejection.
-- [ ] Push a bounded `soptraz.signal.fleet` value to a local PhoneBox Agent.
+- [x] Implement a bounded, loopback-only PhoneBox fleet publisher client with a fixed push key, a 90-second TTL and a 64 KiB payload cap.
+- [ ] Wire the publisher into a single-host lifecycle that builds a fleet summary from validated Node state and explicitly imported SOPTRAZ reports.
 - [ ] Build the declarative PhoneBox widget and install guide.
 - [ ] Verify privacy, size limits, failure handling and compatibility.
 
