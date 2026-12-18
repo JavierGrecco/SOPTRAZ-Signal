@@ -26,22 +26,22 @@ func validateReplayAdvance(positions map[string]replayPosition, batch NodeBatch,
 	previous, exists := positions[batch.DeviceID]
 	if !exists {
 		if len(positions) >= MaxRelayDevices {
-			return fmt.Errorf("Relay device limit of %d reached", MaxRelayDevices)
+			return fmt.Errorf("%w: device limit of %d reached", ErrNodeStateCapacity, MaxRelayDevices)
 		}
 		if batch.Sequence != 1 {
-			return errors.New("first batch in a session must start at sequence 1")
+			return fmt.Errorf("%w: first batch in a session must start at sequence 1", ErrReplayRejected)
 		}
 		return nil
 	}
 	if !batch.SentAt.After(previous.sentAt) {
-		return errors.New("Node batch sentAt must advance beyond the last accepted batch")
+		return fmt.Errorf("%w: sentAt must advance beyond the last accepted batch", ErrReplayRejected)
 	}
 	if batch.SessionID == previous.sessionID {
 		if batch.Sequence <= previous.sequence {
-			return fmt.Errorf("Node batch sequence %d does not advance beyond %d", batch.Sequence, previous.sequence)
+			return fmt.Errorf("%w: sequence %d does not advance beyond %d", ErrReplayRejected, batch.Sequence, previous.sequence)
 		}
 	} else if batch.Sequence != 1 {
-		return errors.New("a new Node session must start at sequence 1")
+		return fmt.Errorf("%w: a new session must start at sequence 1", ErrReplayRejected)
 	}
 	return nil
 }
