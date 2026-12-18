@@ -88,7 +88,7 @@ func TestImportPCCheckMapsOnlyApprovedScalarEvidence(t *testing.T) {
 		case "diagnostic.findings.critical":
 			criticalCount = string(observation.Metric.Value) == "1"
 		case "diagnostic.status":
-			statusFound = string(observation.Metric.Value) == `"attention"`
+			statusFound = string(observation.Metric.Value) == "\"attention\""
 		}
 	}
 	if !memoryPercent || !serviceCount || !eventCount || !criticalCount || !statusFound {
@@ -98,21 +98,21 @@ func TestImportPCCheckMapsOnlyApprovedScalarEvidence(t *testing.T) {
 }
 
 func TestImportPCCheckRejectsUnknownSchema(t *testing.T) {
-	input := strings.Replace(validPCCheck, `"schema_version": "1.4.0"`, `"schema_version": "1.5.0"`, 1)
+	input := strings.Replace(validPCCheck, "\"schema_version\": \"1.4.0\"", "\"schema_version\": \"1.5.0\"", 1)
 	if _, err := ImportPCCheck(strings.NewReader(input), "device-1"); err == nil {
 		t.Fatal("expected unsupported schema version to be rejected")
 	}
 }
 
 func TestImportPCCheckRejectsNonReadOnlyReport(t *testing.T) {
-	input := strings.Replace(validPCCheck, `"mutations_applied": false`, `"mutations_applied": true`, 1)
+	input := strings.Replace(validPCCheck, "\"mutations_applied\": false", "\"mutations_applied\": true", 1)
 	if _, err := ImportPCCheck(strings.NewReader(input), "device-1"); err == nil {
 		t.Fatal("expected mutating report to be rejected")
 	}
 }
 
 func TestImportPCCheckPreservesUnavailableMemoryAsUnknown(t *testing.T) {
-	input := strings.Replace(validPCCheck, `"available": true`, `"available": false`, 1)
+	input := strings.Replace(validPCCheck, "\"available\": true", "\"available\": false", 1)
 	observations, err := ImportPCCheck(strings.NewReader(input), "device-1")
 	if err != nil {
 		t.Fatalf("ImportPCCheck() error = %v", err)

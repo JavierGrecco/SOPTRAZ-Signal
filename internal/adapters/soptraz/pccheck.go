@@ -20,10 +20,10 @@ const (
 )
 
 type pcCheckReport struct {
-	SchemaVersion    string    `json:"schema_version"`
-	GeneratedAt      time.Time `json:"generated_at"`
-	Status           string    `json:"status"`
-	Host             struct {
+	SchemaVersion string    `json:"schema_version"`
+	GeneratedAt   time.Time `json:"generated_at"`
+	Status        string    `json:"status"`
+	Host          struct {
 		OS           string `json:"os"`
 		Platform     string `json:"platform"`
 		Architecture string `json:"architecture"`
