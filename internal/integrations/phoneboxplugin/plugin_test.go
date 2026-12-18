@@ -3,13 +3,13 @@ package phoneboxplugin
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
-	"fmt"
 )
 
 type pluginManifest struct {
