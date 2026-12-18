@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 )
@@ -24,7 +25,7 @@ func TestImportPCCheckMapsOnlyApprovedScalarEvidence(t *testing.T) {
 		t.Fatalf("observations = %d, want 16", len(observations))
 	}
 
-	var memoryPercent, serviceCount, eventCount, criticalCount, statusFound bool
+	var memoryPercent, memoryUsedBytes, memoryTimestamp, serviceCount, eventCount, criticalCount, statusFound bool
 	for _, observation := range observations {
 		if err := observation.Validate(); err != nil {
 			t.Fatalf("imported observation is invalid: %v", err)
@@ -43,7 +44,15 @@ func TestImportPCCheckMapsOnlyApprovedScalarEvidence(t *testing.T) {
 		}
 		switch observation.Metric.Name {
 		case "system.memory.used_percent":
-			memoryPercent = string(observation.Metric.Value) == "75"
+			memoryPercent = string(observation.Metric.Value) == "75" && observation.Metric.Unit == "percent"
+		case "system.memory.used_bytes":
+			memoryUsedBytes = string(observation.Metric.Value) == "12884901888" &&
+				observation.Metric.Unit == "bytes" &&
+				observation.Metric.Availability == model.AvailabilityAvailable &&
+				observation.Coverage == model.CoveragePartial &&
+				observation.Producer.IndependenceGroup == "unknown"
+			memoryTimestamp = observation.ObservedAt.Format(time.RFC3339) == "2026-12-18T10:00:00Z" &&
+				strings.Contains(strings.Join(observation.Limitations, " "), "not each module's individual sampling instant")
 		case "system.services.returned":
 			serviceCount = observation.Metric.Availability == model.AvailabilityPartial && string(observation.Metric.Value) == "2"
 		case "system.event_logs.returned":
@@ -54,9 +63,9 @@ func TestImportPCCheckMapsOnlyApprovedScalarEvidence(t *testing.T) {
 			statusFound = string(observation.Metric.Value) == "\"attention\""
 		}
 	}
-	if !memoryPercent || !serviceCount || !eventCount || !criticalCount || !statusFound {
-		t.Fatalf("missing or incorrect mapped observations: memory=%v service=%v events=%v critical=%v status=%v",
-			memoryPercent, serviceCount, eventCount, criticalCount, statusFound)
+	if !memoryPercent || !memoryUsedBytes || !memoryTimestamp || !serviceCount || !eventCount || !criticalCount || !statusFound {
+		t.Fatalf("missing or incorrect mapped observations: memoryPercent=%v memoryUsedBytes=%v memoryTimestamp=%v service=%v events=%v critical=%v status=%v",
+			memoryPercent, memoryUsedBytes, memoryTimestamp, serviceCount, eventCount, criticalCount, statusFound)
 	}
 }
 
@@ -120,4 +129,27 @@ func TestImportPCCheckRequiresDeviceID(t *testing.T) {
 	if _, err := ImportPCCheck(strings.NewReader(validPCCheck), ""); err == nil {
 		t.Fatal("expected missing device ID to be rejected")
 	}
+}
+
+
+func TestImportPCCheckPreservesOmittedMemoryUsedBytesAsUnknown(t *testing.T) {
+	input := strings.Replace(validPCCheck, `    "used_bytes": 12884901888,
+`, "", 1)
+	if input == validPCCheck {
+		t.Fatal("test fixture did not contain the memory used_bytes field")
+	}
+
+	observations, err := ImportPCCheck(strings.NewReader(input), "device-1")
+	if err != nil {
+		t.Fatalf("ImportPCCheck() error = %v", err)
+	}
+	for _, observation := range observations {
+		if observation.Metric.Name == "system.memory.used_bytes" {
+			if observation.Metric.Availability != model.AvailabilityUnknown || string(observation.Metric.Value) != "null" {
+				t.Fatalf("omitted memory used_bytes was not kept unknown: %+v", observation.Metric)
+			}
+			return
+		}
+	}
+	t.Fatal("system.memory.used_bytes observation not found")
 }
