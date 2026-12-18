@@ -99,11 +99,12 @@ Implemented in `internal/relay`:
 - transport freshness validation;
 - bounded in-memory replay-ordering primitive for tests;
 - single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests;
-- file-backed Node credential lifecycle with one-time 256-bit tokens, SHA-256 verifiers, rotation/revocation and constant-time authentication checks.
+- file-backed Node credential lifecycle with one-time 256-bit tokens, SHA-256 verifiers, rotation/revocation and constant-time authentication checks;
+- `AuthorizeNodeBatch`, which binds the credential's authenticated device ID to the URL path and batch envelope before semantic/freshness validation.
 
 Still required before any network deployment:
 - TLS listener and certificate lifecycle;
-- TLS listener and HTTP authentication middleware that binds the verified credential device ID to the URL and batch device IDs;
+- TLS listener and HTTP authentication middleware that invokes `AuthorizeNodeBatch` after bounded body decoding;
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - per-node rate limits and concurrency bounds;
