@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: signal-ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test:
     name: Go tests (${{ matrix.os }})
@@ -28,9 +24,17 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: true
 
-      - name: Report formatting differences (temporary diagnostic)
-        run: gofmt -d ./cmd ./internal
+      - name: Check formatting
+        shell: bash
+        run: |
+          files="$(gofmt -l ./cmd ./internal)"
+          if [[ -n "$files" ]]; then
+            echo "Go files need gofmt:"
+            echo "$files"
+            exit 1
+          fi
 
       - name: Test
         run: go test ./...
