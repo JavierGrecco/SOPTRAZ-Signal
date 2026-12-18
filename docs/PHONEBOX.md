@@ -65,19 +65,12 @@ The current declarative plugin design is intentionally restricted: no `exec`, si
 }
 ```
 
-Planned tree:
+The current package is in `integrations/phonebox/plugin/soptraz-signal/`:
+- `plugin.json` declares API 1, `soptraz.signal.fleet` only, and no state reads.
+- `fleet.html`, `fleet.css`, and `fleet.js` render only the bounded summary and insert pushed content as text.
+- `locales/en.json`, `icon.svg`, `README.md`, and a no-license-grant notice complete the folder.
 
-```text
-integrations/phonebox/
-├── plugin/
-│   ├── plugin.json
-│   ├── dashboard.html
-│   ├── dashboard.css
-│   ├── dashboard.js
-│   └── locales/
-├── examples/
-└── README.md
-```
+The package has a conservative `minPhoneBox: 0.11.7` declaration. This is not proof of live compatibility. The [install and validation guide](PHONEBOX_WIDGET.md) lists the remaining real-agent/platform checks.
 
 ## How our work becomes visible in PhoneBox
 
