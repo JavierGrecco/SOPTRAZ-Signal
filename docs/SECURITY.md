@@ -16,7 +16,7 @@
 - Credentials must be stored using a platform secret store where available; a production Relay must store only a suitable one-way verifier, not plaintext node secrets.
 - The PhoneBox webhook key is never copied to Nodes. A local Relay posts to the local PhoneBox endpoint without a key.
 
-The initial `signal.node-batch.v1` payload limits and freshness/replay ordering rules are specified in [Relay Node batch protocol](RELAY_PROTOCOL.md). That package currently provides a strict decoder and a process-local replay primitive only. It does not yet provide a TLS endpoint, credential verification, durable replay state, rate limiting or a production Relay. The in-memory replay primitive must not be used to protect a deployed service.
+The initial `signal.node-batch.v1` payload limits and freshness/replay ordering rules are specified in [Relay Node batch protocol](RELAY_PROTOCOL.md). The package provides a strict decoder, a process-local replay primitive and a single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests. The file backend is not database-grade, does not coordinate multiple Relay instances and is not yet wired into a service. There is still no TLS endpoint, credential verification, rate limiting or production Relay. The in-memory replay primitive must not be used to protect a deployed service; the file backend is not a reason to expose unauthenticated ingress.
 
 ## PhoneBox restrictions
 
