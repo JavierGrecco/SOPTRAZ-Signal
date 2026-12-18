@@ -22,8 +22,8 @@ func validNodeBatch(now time.Time) NodeBatch {
 			SchemaVersion: model.ObservationSchemaV1,
 			ID:            "obs-01",
 			Asset: model.AssetRef{
-				DeviceID: "device-01",
-				Platform: "linux",
+				DeviceID:     "device-01",
+				Platform:     "linux",
 				Architecture: "amd64",
 			},
 			Producer: model.ProducerRef{
