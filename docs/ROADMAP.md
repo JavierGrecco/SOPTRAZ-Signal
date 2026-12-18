@@ -16,7 +16,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 
 - [x] Implement the initial PhoneBox local-state adapter: version check, bounded state read and seven scalar mappings.
 - [x] Add unit tests for version rejection, redirection refusal, missing timestamps and unknown CPU values.
-- [ ] Add sanitized on-disk fixtures captured from the installed PhoneBox Agent 0.11.7.
+- [ ] Run the adapter against an installed PhoneBox Agent 0.11.7 and add sanitized on-disk fixtures from that live test.
 - [ ] Wire the adapter into a local Signal Node command and configurable polling lifecycle.
 - [ ] Add explicit SOPTRAZ report import for `pc-check --json` and selected specialist reports.
 - [ ] Agree a stable SOPTRAZ export contract; do not depend on internal packages.

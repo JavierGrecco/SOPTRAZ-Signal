@@ -20,13 +20,13 @@ import (
 
 const (
 	DefaultAgentPort      = 8765
-	SupportedAgentVersion = "0.11.7"
+	InitialPinnedAgentVersion = "0.11.7"
 	MaxInfoResponseBytes  = 32 * 1024
 	MaxStateResponseBytes = 256 * 1024
 )
 
 var supportedAgentVersions = map[string]struct{}{
-	SupportedAgentVersion: {},
+	InitialPinnedAgentVersion: {},
 }
 
 // Client reads only the version from /api/info and the allow-listed pc subtree
@@ -65,7 +65,7 @@ type stateResponse struct {
 }
 
 // NewClient creates a loopback-only client for the PhoneBox Agent local port.
-// The initial compatibility allow-list is deliberately pinned to one reviewed version.
+// The initial compatibility allow-list is deliberately pinned to one source-inspected version; live integration verification is pending.
 func NewClient(port int) (*Client, error) {
 	if port == 0 {
 		port = DefaultAgentPort
@@ -120,7 +120,7 @@ func (c *Client) Read(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, errors.New("PhoneBox /api/info did not return an agent version")
 	}
 	if _, ok := c.supportedVersions[version]; !ok {
-		return Snapshot{}, fmt.Errorf("unsupported PhoneBox Agent version %q; tested versions: %s", version, SupportedAgentVersion)
+		return Snapshot{}, fmt.Errorf("unsupported PhoneBox Agent version %q; currently allow-listed version: %s", version, InitialPinnedAgentVersion)
 	}
 
 	var state stateResponse
@@ -253,7 +253,7 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 			SampleCount: 1,
 			Coverage:    model.CoveragePartial,
 			Limitations: []string{
-				"PhoneBox /api/state is a panel state contract; only a tested agent version is supported.",
+				"PhoneBox /api/state is a panel state contract; only an explicitly allow-listed agent version is admitted; live compatibility verification is still pending.",
 				"The root state timestamp dates the frame, not the exact sampling instant of each underlying metric."
 				"Underlying measurement independence has not been established; this observation cannot independently corroborate another collector.",
 			},

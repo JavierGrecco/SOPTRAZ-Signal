@@ -20,7 +20,7 @@
 
 - The PhoneBox adapter connects to a fixed loopback address only; it cannot be configured with a remote host or proxy.
 - It reads `GET /api/info` only to obtain the agent version. Fields such as config path, log path, ADB configuration and device lists are discarded.
-- The initial exact compatibility allow-list is PhoneBox Agent `0.11.7`; untested or missing versions are refused before `/api/state` is requested.
+- The initial exact version pin is PhoneBox Agent `0.11.7`, source-inspected but not yet live-integration-certified. Missing or different versions are refused before `/api/state` is requested; a production support claim requires a live test.
 - It reads `GET /api/state` locally and extracts only the root timestamp and explicitly allow-listed scalar fields below `pc`.
 - The rest of the state envelope is discarded and never written to logs, disk or the Relay. This includes host name, events, rules, media, privacy, disk labels and other panel data.
 - Response bodies are capped, requests time out, redirects are refused and unknown state fields are not retained.

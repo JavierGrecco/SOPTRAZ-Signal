@@ -46,7 +46,7 @@ The PhoneBox maintainer answered the integration design discussion in [PhoneBox 
 - The push API is the stable surface for add-ons.
 - A future Community add-on listing requires an installable public release and exact disclosures of data sent, Relay host, frequency, opt-out and tested PhoneBox versions.
 
-The initial adapter is therefore pinned to PhoneBox Agent **0.11.7**. It requests `/api/info` first, extracts only `version`, and refuses every version not in its explicit allow-list before requesting `/api/state`. Other `/api/info` fields (including paths and device/ADB details) are ignored. Compatibility must be re-tested before adding another version.
+The initial adapter is therefore pinned to the source-inspected PhoneBox Agent version **0.11.7**. This is a conservative version gate, not a claim of certified compatibility: live testing against an installed 0.11.7 agent is still pending. It requests `/api/info` first, extracts only `version`, and refuses every version not in its explicit allow-list before requesting `/api/state`. Other `/api/info` fields (including paths and device/ADB details) are ignored. Compatibility must be re-tested before adding another version.
 
 ### Local input
 
