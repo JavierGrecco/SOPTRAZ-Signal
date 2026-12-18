@@ -255,7 +255,6 @@ func TestPublishFleetCommandCollectsImportsAndPublishes(t *testing.T) {
 	}
 }
 
-
 func TestRelayCredentialCLIEnrollRotateRevokeAndList(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "private", "credentials.json")
 	runCredential := func(args ...string) (int, string, string) {
