@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
+	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/relay"
 )
 
 func TestImportPCCheckCommandEmitsFilteredObservations(t *testing.T) {
@@ -250,5 +251,115 @@ func TestPublishFleetCommandCollectsImportsAndPublishes(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "published single-host fleet summary") {
 		t.Fatalf("unexpected success output: %s", stdout.String())
+	}
+}
+
+
+func TestRelayCredentialCLIEnrollRotateRevokeAndList(t *testing.T) {
+	statePath := filepath.Join(t.TempDir(), "private", "credentials.json")
+	runCredential := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := run(append([]string{"relay", "credential"}, args...), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	type issueResponse struct {
+		DeviceID   string `json:"deviceId"`
+		Generation uint64 `json:"generation"`
+		Credential string `json:"credential"`
+		Notice     string `json:"notice"`
+	}
+
+	code, stdout, stderr := runCredential("enroll", "--state-file", statePath, "--device-id", "device-01")
+	if code != 0 {
+		t.Fatalf("enroll exit = %d, stderr = %s", code, stderr)
+	}
+	var enrolled issueResponse
+	if err := json.Unmarshal([]byte(stdout), &enrolled); err != nil {
+		t.Fatalf("decode enroll output: %v; output=%s", err, stdout)
+	}
+	if enrolled.DeviceID != "device-01" || enrolled.Generation != 1 || enrolled.Credential == "" {
+		t.Fatalf("unexpected enrollment response: %+v", enrolled)
+	}
+	if strings.Contains(stderr, enrolled.Credential) {
+		t.Fatal("credential was written to stderr")
+	}
+
+	store, err := relay.OpenFileCredentialStore(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Authenticate(enrolled.Credential); err != nil || got != "device-01" {
+		_ = store.Close()
+		t.Fatalf("enrolled token authentication = %q, %v", got, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr = runCredential("rotate", "--state-file", statePath, "--device-id", "device-01")
+	if code != 0 {
+		t.Fatalf("rotate exit = %d, stderr = %s", code, stderr)
+	}
+	var rotated issueResponse
+	if err := json.Unmarshal([]byte(stdout), &rotated); err != nil {
+		t.Fatalf("decode rotation output: %v; output=%s", err, stdout)
+	}
+	if rotated.Generation != 2 || rotated.Credential == enrolled.Credential {
+		t.Fatalf("unexpected rotation response: %+v", rotated)
+	}
+
+	store, err = relay.OpenFileCredentialStore(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Authenticate(enrolled.Credential); !errors.Is(err, relay.ErrInvalidNodeCredential) {
+		_ = store.Close()
+		t.Fatalf("old token authenticated after rotation: %v", err)
+	}
+	if got, err := store.Authenticate(rotated.Credential); err != nil || got != "device-01" {
+		_ = store.Close()
+		t.Fatalf("rotated token authentication = %q, %v", got, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr = runCredential("list", "--state-file", statePath)
+	if code != 0 {
+		t.Fatalf("list exit = %d, stderr = %s", code, stderr)
+	}
+	if strings.Contains(stdout, enrolled.Credential) || strings.Contains(stdout, rotated.Credential) {
+		t.Fatal("list output leaked a plaintext credential")
+	}
+	if !strings.Contains(stdout, "device-01") || !strings.Contains(stdout, "2") {
+		t.Fatalf("list output missing safe credential metadata: %s", stdout)
+	}
+
+	code, stdout, stderr = runCredential("revoke", "--state-file", statePath, "--device-id", "device-01")
+	if code != 0 {
+		t.Fatalf("revoke exit = %d, stderr = %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "revoked credential") {
+		t.Fatalf("unexpected revoke output: %s", stdout)
+	}
+	store, err = relay.OpenFileCredentialStore(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	if _, err := store.Authenticate(rotated.Credential); !errors.Is(err, relay.ErrInvalidNodeCredential) {
+		t.Fatalf("revoked token authenticated: %v", err)
+	}
+}
+
+func TestRelayCredentialCLIRequiresStateAndDevice(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"relay", "credential", "enroll", "--device-id", "device-01"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing state file exit = %d, want 2", code)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"relay", "credential", "enroll", "--state-file", filepath.Join(t.TempDir(), "credentials.json")}, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing device ID exit = %d, want 2", code)
 	}
 }
