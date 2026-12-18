@@ -25,6 +25,7 @@ const (
 	version = "0.1.0-dev"
 	maxCorrelationInputBytes = 1024 * 1024
 	maxCorrelationObservations = 256
+	maxCorrelationInputFiles = 16
 )
 
 func main() {
@@ -166,8 +167,8 @@ func runCorrelate(args []string, stdout, stderr io.Writer) int {
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if flags.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: signal correlate [--now RFC3339] <observations.json|->")
+	if flags.NArg() < 1 || flags.NArg() > maxCorrelationInputFiles {
+		_, _ = fmt.Fprintf(stderr, "usage: signal correlate [--now RFC3339] <observations.json|-> [additional-observations.json ...] (1-%d files)\n", maxCorrelationInputFiles)
 		return 2
 	}
 
@@ -181,19 +182,44 @@ func runCorrelate(args []string, stdout, stderr io.Writer) int {
 		now = parsed
 	}
 
-	input, closeInput, err := openInput(flags.Arg(0))
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "open observation batch: %v\n", err)
-		return 1
-	}
-	if closeInput != nil {
-		defer func() { _ = closeInput() }()
-	}
-
-	observations, err := decodeObservationBatch(input)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "invalid observation batch: %v\n", err)
-		return 1
+	observations := make([]model.Observation, 0)
+	seenIDs := make(map[string]struct{})
+	seenStdin := false
+	for _, path := range flags.Args() {
+		if path == "-" {
+			if seenStdin {
+				_, _ = fmt.Fprintln(stderr, "stdin may be specified only once")
+				return 2
+			}
+			seenStdin = true
+		}
+		input, closeInput, err := openInput(path)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "open observation batch %q: %v\n", path, err)
+			return 1
+		}
+		batch, decodeErr := decodeObservationBatch(input)
+		if closeInput != nil {
+			if closeErr := closeInput(); decodeErr == nil && closeErr != nil {
+				decodeErr = closeErr
+			}
+		}
+		if decodeErr != nil {
+			_, _ = fmt.Fprintf(stderr, "invalid observation batch %q: %v\n", path, decodeErr)
+			return 1
+		}
+		if len(observations)+len(batch) > maxCorrelationObservations {
+			_, _ = fmt.Fprintf(stderr, "combined observation batches exceed %d observations\n", maxCorrelationObservations)
+			return 1
+		}
+		for _, observation := range batch {
+			if _, exists := seenIDs[observation.ID]; exists {
+				_, _ = fmt.Fprintf(stderr, "duplicate observation ID across inputs: %q\n", observation.ID)
+				return 1
+			}
+			seenIDs[observation.ID] = struct{}{}
+			observations = append(observations, observation)
+		}
 	}
 
 	config := correlation.Config{}
@@ -278,7 +304,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal validate-observation <file|->")
 	_, _ = fmt.Fprintln(w, "  signal import-pc-check <file|-> <device-id>")
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 10s] [--once]")
-	_, _ = fmt.Fprintln(w, "  signal correlate [--now RFC3339] <observations.json|->")
+	_, _ = fmt.Fprintln(w, "  signal correlate [--now RFC3339] <observations.json|-> [additional-observations.json ...]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
