@@ -12,6 +12,7 @@
   const empty = byId('signal-empty');
   const nodes = byId('signal-nodes');
   const footer = byId('signal-footer');
+  let latestSummary = null;
 
   const text = (value, fallback = '') => {
     if (typeof value === 'string') return value.slice(0, 240);
@@ -123,6 +124,7 @@
   };
 
   const render = (summary) => {
+    latestSummary = summary || null;
     title.textContent = text(phonebox.options.title, 'SOPTRAZ Signal');
     clear(nodes);
     footer.textContent = '';
@@ -159,4 +161,5 @@
     const pushed = items && items[PUSH_KEY];
     render(pushed && pushed.data);
   });
+  phonebox.on('options', () => render(latestSummary));
 })();
