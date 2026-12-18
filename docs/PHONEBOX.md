@@ -36,7 +36,7 @@ For a supported version, the adapter reads `GET /api/state` and retains only its
 - network download/upload rates;
 - system uptime.
 
-It does not retain host name, disk labels, GPU names, event/rule/media/privacy data, paths, ADB details or other state fields. The schema preserves unavailable CPU readings as `unknown`, not zero.
+It does not retain host name, disk labels, GPU names, event/rule/media/privacy data, paths, ADB details or other state fields. The schema preserves unavailable CPU readings as `unknown`, not zero. PhoneBox network rates are bytes/second, start at zero until two successful counter samples, and retain the last good value after a sampling failure; there is no separate freshness bit, so Signal carries that limitation with network observations.
 
 The PhoneBox phone key and webhook key are not used. A paired phone uses its own PhoneBox key for LAN state access; Signal instead reads the local agent on the same host. The webhook key is not a read credential for `/api/state`.
 

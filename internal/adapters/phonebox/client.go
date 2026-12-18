@@ -227,6 +227,15 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 			availability = model.AvailabilityUnknown
 		}
 
+		limitations := []string{
+			"PhoneBox /api/state is a panel state contract; only an explicitly allow-listed agent version is admitted; live compatibility verification is still pending.",
+			"The root state timestamp dates the frame, not the exact sampling instant of each underlying metric.",
+			"Underlying measurement independence has not been established; this observation cannot independently corroborate another collector.",
+		}
+		if metric.name == "network.download" || metric.name == "network.upload" {
+			limitations = append(limitations, "PhoneBox network rates are bytes per second, start at zero until two successful counter samples, and retain the last good rate on sampling failure; the API exposes no separate freshness flag.")
+		}
+
 		observations = append(observations, model.Observation{
 			SchemaVersion: model.ObservationSchemaV1,
 			ID:            id,
@@ -252,11 +261,7 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 			CollectedAt: s.CollectedAt,
 			SampleCount: 1,
 			Coverage:    model.CoveragePartial,
-			Limitations: []string{
-				"PhoneBox /api/state is a panel state contract; only an explicitly allow-listed agent version is admitted; live compatibility verification is still pending.",
-				"The root state timestamp dates the frame, not the exact sampling instant of each underlying metric.",
-				"Underlying measurement independence has not been established; this observation cannot independently corroborate another collector.",
-			},
+			Limitations: limitations,
 		})
 	}
 	return observations, nil

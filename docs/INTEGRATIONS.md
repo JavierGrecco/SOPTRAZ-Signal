@@ -58,7 +58,7 @@ On a computer that runs PhoneBox Agent, Signal reads the local agent at `127.0.0
 - `pc.netDownBps`, `pc.netUpBps`;
 - `pc.uptimeSec`.
 
-No other state fields are retained or forwarded. The adapter applies response-size and timeout limits, disables proxy use, refuses redirects and dials only the configured loopback address. This initial mapping intentionally omits disk labels, GPU names, host name, media, rules, events and privacy state.
+PhoneBox's network values are byte rates. Its `NetworkRateSampler` reports zero until it has two successful counter reads, then keeps the last good rate when a read fails; the state API has no independent freshness flag. Signal records this as a limitation rather than treating the current value as a freshly sampled independent confirmation. No other state fields are retained or forwarded. The adapter applies response-size and timeout limits, disables proxy use, refuses redirects and dials only the configured loopback address. This initial mapping intentionally omits disk labels, GPU names, host name, media, rules, events and privacy state.
 
 ### Authentication boundary
 

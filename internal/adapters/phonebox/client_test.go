@@ -74,6 +74,9 @@ func TestReadSupportedVersionAndAllowListedPC(t *testing.T) {
 		if strings.Contains(observation.Producer.MeasurementPath, "PRIVATE") {
 			t.Fatalf("sensitive state leaked into observation: %+v", observation)
 		}
+		if observation.Metric.Name == "network.download" && !strings.Contains(strings.Join(observation.Limitations, " "), "two successful counter samples") {
+			t.Fatalf("network freshness limitation missing: %+v", observation.Limitations)
+		}
 	}
 }
 
