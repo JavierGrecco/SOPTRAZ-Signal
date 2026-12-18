@@ -20,7 +20,11 @@ One node runs on each computer whose observations are to be reported. It has nar
 2. **SOPTRAZ adapter:** initially imports an exported `pc-check --json` or specialist report snapshot. A future streaming adapter consumes a stable, versioned SOPTRAZ output contract. Signal must not repeatedly execute a full diagnostic as a substitute for telemetry.
 3. **Other adapters:** future sources must declare the same provenance, coverage, scope and privacy metadata.
 
-A node converts each usable scalar into a versioned Observation. The `watch-phonebox` command polls PhoneBox, validates each batch, keeps the latest observations in a bounded in-memory store and writes a self-contained JSON-array frame to stdout. The one-shot `publish-fleet` path additionally imports a report explicitly supplied by the operator, validates device ID/platform/architecture metadata, builds a bounded single-host fleet summary and posts it to the local PhoneBox Agent. This metadata match is not proof of physical identity; the report remains one-shot diagnostic context and is not treated as independent corroboration. Node-to-Relay network transport is not implemented yet. A Node does not accept remote commands.
+A node converts each usable scalar into a versioned Observation. The `watch-phonebox` command polls PhoneBox, validates each batch, keeps the latest observations in a bounded in-memory store and writes a self-contained JSON-array frame to stdout. The one-shot `publish-fleet` path additionally imports a report explicitly supplied by the operator, validates device ID/platform/architecture metadata, builds a bounded single-host fleet summary and posts it to the local PhoneBox Agent. This metadata match is not proof of physical identity; the report remains one-shot diagnostic context and is not treated as independent corroboration.
+
+The Relay transport envelope is now defined as `signal.node-batch.v1` and has a strict size-bounded decoder, device identity binding, freshness validation and an in-memory replay-ordering primitive for tests/development. The envelope carries a per-process session ID, increasing sequence and send timestamp. This is protocol/core validation only: no Node-to-Relay HTTP client, TLS listener, credential lifecycle, durable replay store or network ingress is enabled. The memory replay guard is explicitly not restart-safe and must not be used as the production security boundary. See [Relay Node batch protocol](RELAY_PROTOCOL.md).
+
+A Node does not accept remote commands.
 
 ### Signal Relay
 
@@ -34,7 +38,7 @@ The Relay is the trust boundary for multi-machine aggregation:
 - produces an allow-listed fleet summary;
 - optionally forwards that summary to a PhoneBox agent on the same host.
 
-The first release does not need a long-term telemetry database. SOPTRAZ remains the owner of diagnostic reports and intervention evidence. Historical retention should be added only with an explicit privacy and storage design.
+The first release does not need a long-term telemetry database. SOPTRAZ remains the owner of diagnostic reports and intervention evidence. Historical retention should be added only with an explicit privacy and storage design. **No production Relay service is implemented yet.**
 
 ## 3. Data flow
 
@@ -47,13 +51,13 @@ flowchart LR
     S --> N
     P -->|"loopback; pc allow-list"| N
   end
-  N -->|"TLS + node credential"| R["Signal Relay"]
+  N -->|"planned: TLS + per-node credential"| R["Signal Relay"]
   R --> F["Validated fleet state"]
   F -->|"loopback POST /api/push"| PB["PhoneBox on relay host"]
   PB --> W["Declarative Signal widget"]
 ```
 
-The diagram shows the target fleet topology, not the current release state. Today, the Node can run locally and emit NDJSON frames or execute a one-shot local PhoneBox publish using an explicit SOPTRAZ report. No Relay ingress or remote transport exists yet. A single-machine installation can run these commands alongside PhoneBox. A fleet deployment is a future one-Node-per-computer design with one Relay on a central host. The central PhoneBox installation remains optional.
+The diagram shows the target fleet topology, not the current release state. Today, the Node can run locally and emit NDJSON frames or execute a one-shot local PhoneBox publish using an explicit SOPTRAZ report. The Node batch protocol is defined and validated, but no Relay ingress or remote transport exists yet. A single-machine installation can run these commands alongside PhoneBox. A fleet deployment is a future one-Node-per-computer design with one Relay on a central host. The central PhoneBox installation remains optional.
 
 ## 4. Runtime separation
 
