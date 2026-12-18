@@ -5,6 +5,16 @@
   const MAX_NODES = 12;
   const MAX_METRICS = 8;
   const MAX_FINDINGS = 3;
+  const METRIC_PRIORITY = [
+    'diagnostic.status',
+    'diagnostic.findings.critical',
+    'diagnostic.findings.warning',
+    'cpu.utilization',
+    'memory.used',
+    'memory.total',
+    'system.memory.used_percent',
+    'system.memory.used_bytes'
+  ];
 
   const byId = (id) => document.getElementById(id);
   const title = byId('signal-title');
@@ -66,6 +76,17 @@
     'memory.total': 'RAM total (PhoneBox)',
     'system.memory.used_bytes': 'RAM used (SOPTRAZ)',
     'system.memory.used_percent': 'RAM used % (SOPTRAZ)',
+    'system.memory.available_bytes': 'RAM available (SOPTRAZ)',
+    'system.memory.total_bytes': 'RAM total (SOPTRAZ)',
+    'system.processes.total': 'Processes',
+    'system.processes.inspected': 'Processes inspected',
+    'system.services.inspected': 'Services inspected',
+    'system.services.returned': 'Services returned',
+    'system.device_errors.returned': 'Device errors',
+    'system.event_logs.inspected': 'Events inspected',
+    'system.event_logs.returned': 'Events returned',
+    'diagnostic.findings.info': 'Informational findings',
+    'diagnostic.findings.unknown': 'Unclassified findings',
     'network.download': 'Network down',
     'network.upload': 'Network up',
     'system.uptime': 'Uptime',
@@ -73,6 +94,16 @@
     'diagnostic.findings.critical': 'Critical findings',
     'diagnostic.findings.warning': 'Warnings'
   })[name] || text(name, 'Metric');
+
+  const selectDisplayMetrics = (metrics) => {
+    const priority = new Map(METRIC_PRIORITY.map((name, index) => [name, index]));
+    return metrics.slice().sort((a, b) => {
+      const left = priority.has(a && a.name) ? priority.get(a.name) : METRIC_PRIORITY.length;
+      const right = priority.has(b && b.name) ? priority.get(b.name) : METRIC_PRIORITY.length;
+      if (left !== right) return left - right;
+      return text(a && a.name).localeCompare(text(b && b.name));
+    });
+  };
 
   const renderMetric = (metric) => {
     const item = element('div', 'signal__metric');
@@ -101,7 +132,7 @@
 
     if (options.showMetrics && Array.isArray(nodeData.metrics) && nodeData.metrics.length > 0) {
       const metrics = element('dl', 'signal__metrics');
-      nodeData.metrics.slice(0, MAX_METRICS).forEach((metric) => {
+      selectDisplayMetrics(nodeData.metrics).slice(0, MAX_METRICS).forEach((metric) => {
         if (metric && typeof metric === 'object') metrics.appendChild(renderMetric(metric));
       });
       card.appendChild(metrics);
