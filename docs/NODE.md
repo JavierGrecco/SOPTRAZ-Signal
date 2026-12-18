@@ -1,0 +1,48 @@
+# Local Signal Node
+
+This is the first runnable single-host Node path. It polls the local PhoneBox Agent and emits validated Observation snapshots. It does not start a Relay, transmit data to another host, execute SOPTRAZ or persist telemetry to disk.
+
+## Requirements
+
+- Go 1.27.4.
+- PhoneBox Agent running on the same computer, listening on loopback.
+- The initial compatibility allow-list is exactly PhoneBox Agent 0.11.7. This version has been source-inspected, but a live 0.11.7 end-to-end run and sanitized fixture are still outstanding.
+- An opaque device identifier assigned by the operator.
+
+The adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list.
+
+## Run one frame
+
+    go run ./cmd/signal watch-phonebox --device-id workstation-01 --once
+
+A successful run writes one JSON array containing the seven allow-listed PhoneBox observations. A failed request exits non-zero and writes its error to stderr.
+
+## Poll continuously
+
+    go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 10s
+
+The first poll happens immediately. Later polls are sequential and use the configured interval. The default is 10 seconds; the accepted range is 5 seconds to 1 hour. Press Ctrl+C to stop cleanly.
+
+Optional flags:
+
+- --port: local PhoneBox Agent port (default 8765).
+- --platform: asset platform (detected by default; Darwin is normalized to macos).
+- --architecture: asset architecture (detected by default).
+- --interval: poll interval (default 10s).
+- --once: collect a single frame and exit.
+
+## Output contract
+
+Stdout is newline-delimited JSON. Each line is one complete JSON array of the current in-memory observations, not one metric per line. A consumer can parse each line independently. Stderr receives transient collection errors; failed polls do not emit a new frame. In continuous mode, a transient source error is logged and the next poll is still attempted.
+
+Each successful poll replaces the latest value for the corresponding device, product, adapter and metric key. The store validates a batch before applying any part of it, rejects older samples, returns deterministic sorted snapshots and is capped at 256 observations.
+
+The cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current implementation is single-host output only; TLS transport, credentials, Relay ingestion and fleet aggregation are future milestones.
+
+## Data and safety boundaries
+
+The Node reads only the allow-listed PhoneBox pc values: CPU utilization and temperature, RAM used and total, network download and upload rates, and uptime. The adapter also carries the PhoneBox frame timestamp and explicitly records that it is not a per-metric sampling timestamp.
+
+It does not read PhoneBox credentials, host name, disks, GPU names, events, rules, media or privacy fields. Network rates preserve the adapter's known freshness limitation. Missing CPU values remain unknown rather than being converted to zero.
+
+This command never launches the SOPTRAZ pc-check diagnostic. SOPTRAZ reports remain explicit one-shot imports through signal import-pc-check; repeated heavy diagnostics are not a telemetry polling mechanism.
