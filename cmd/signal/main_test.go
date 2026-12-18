@@ -89,3 +89,26 @@ func TestValidateObservationCommandReadsStdin(t *testing.T) {
 		t.Fatalf("unexpected stdout: %s", stdout.String())
 	}
 }
+
+
+func TestWatchPhoneBoxRequiresDeviceID(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"watch-phonebox", "--once"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("run() = %d, want 2; stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "requires --device-id") {
+		t.Fatalf("expected required device ID message, got %s", stderr.String())
+	}
+}
+
+func TestWatchPhoneBoxRejectsIntervalsBelowMinimum(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"watch-phonebox", "--device-id", "device-01", "--interval", "2s"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("run() = %d, want 2; stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "between 5s and 1h0m0s") {
+		t.Fatalf("expected minimum interval message, got %s", stderr.String())
+	}
+}
