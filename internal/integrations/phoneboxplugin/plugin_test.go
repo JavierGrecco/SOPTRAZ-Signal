@@ -152,7 +152,7 @@ func TestPhoneBoxPluginUsesTextRenderingAndNoActiveCapabilities(t *testing.T) {
 
 func TestPhoneBoxPluginLocaleAndDocumentationArePresent(t *testing.T) {
 	dir := bundleDir(t)
-	locale := readBundleFile(t, dir, filepath.Join("locales", "en.json"), 16*1024)
+	locale := readBundleFile(t, dir, "locales/en.json", 16*1024)
 	var decoded map[string]any
 	if err := json.Unmarshal(locale, &decoded); err != nil {
 		t.Fatalf("decode English locale: %v", err)
