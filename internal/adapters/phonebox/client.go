@@ -29,6 +29,22 @@ var supportedAgentVersions = map[string]struct{}{
 	InitialPinnedAgentVersion: {},
 }
 
+// PhoneBox Agent mirrors AgentEndpoint.Valid: these ports are in the Fetch
+// Standard's browser bad-port list and cannot serve the settings page.
+var browserBlockedAgentPorts = map[int]struct{}{
+	1719: {}, 1720: {}, 1723: {}, 2049: {}, 3659: {}, 4045: {}, 4190: {},
+	5060: {}, 5061: {}, 6000: {}, 6566: {}, 6665: {}, 6666: {}, 6667: {},
+	6668: {}, 6669: {}, 6679: {}, 6697: {}, 10080: {},
+}
+
+func validAgentPort(port int) bool {
+	if port < 1024 || port > 65535 {
+		return false
+	}
+	_, blocked := browserBlockedAgentPorts[port]
+	return !blocked
+}
+
 // Client reads only the version from /api/info and the allow-listed pc subtree
 // plus the root timestamp from /api/state. It never reads PhoneBox credentials.
 type Client struct {
@@ -70,8 +86,8 @@ func NewClient(port int) (*Client, error) {
 	if port == 0 {
 		port = DefaultAgentPort
 	}
-	if port < 1024 || port > 65535 {
-		return nil, fmt.Errorf("PhoneBox port must be between 1024 and 65535")
+	if !validAgentPort(port) {
+		return nil, fmt.Errorf("PhoneBox port must be between 1024 and 65535 and not blocked by browsers")
 	}
 
 	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
