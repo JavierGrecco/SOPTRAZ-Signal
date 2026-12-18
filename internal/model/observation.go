@@ -143,7 +143,7 @@ func (o Observation) Validate() error {
 	if err := requireLength("asset.deviceId", o.Asset.DeviceID, 128); err != nil {
 		return err
 	}
-	if err := requireLength("asset.alias", o.Asset.Alias, 128); err != nil {
+	if err := checkMaxLength("asset.alias", o.Asset.Alias, 128); err != nil {
 		return err
 	}
 	if err := requireLength("asset.platform", o.Asset.Platform, 64); err != nil {
@@ -186,7 +186,7 @@ func (o Observation) Validate() error {
 	if err := requireLength("metric.unit", o.Metric.Unit, 32); err != nil {
 		return err
 	}
-	if err := requireLength("metric.scopeId", o.Metric.ScopeID, 128); err != nil {
+	if err := checkMaxLength("metric.scopeId", o.Metric.ScopeID, 128); err != nil {
 		return err
 	}
 	switch o.Metric.Scope {
@@ -265,6 +265,13 @@ func requireLength(field, value string, max int) error {
 	if !required(value) {
 		return fmt.Errorf("%s is required", field)
 	}
+	if len(value) > max {
+		return fmt.Errorf("%s exceeds %d characters", field, max)
+	}
+	return nil
+}
+
+func checkMaxLength(field, value string, max int) error {
 	if len(value) > max {
 		return fmt.Errorf("%s exceeds %d characters", field, max)
 	}
