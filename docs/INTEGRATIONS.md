@@ -52,7 +52,7 @@ The initial adapter is therefore pinned to PhoneBox Agent **0.11.7**. It request
 
 On a computer that runs PhoneBox Agent, Signal reads the local agent at `127.0.0.1` (default port 8765; custom port may be configured). It extracts only:
 
-- root `ts` (Unix milliseconds) as the source observation timestamp;
+- root `ts` (Unix milliseconds) as the state-frame timestamp. It is not a per-metric sampling timestamp; Signal records this limitation explicitly;
 - `pc.cpu`, `pc.cpuTemp`;
 - `pc.ramUsedGb`, `pc.ramTotalGb`;
 - `pc.netDownBps`, `pc.netUpBps`;

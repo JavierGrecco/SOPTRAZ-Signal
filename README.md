@@ -46,7 +46,7 @@ Each computer
 
 Important boundaries:
 
-- PhoneBox `GET /api/state` is read locally on the same computer by an optional adapter. It is a panel state contract, not a stable external schema. Signal checks `GET /api/info` and refuses untested versions; the current allow-list is exactly `0.11.7`.
+- PhoneBox `GET /api/state` is read locally on the same computer by an optional adapter. It is a panel state contract, not a stable external schema; its root timestamp dates the frame, not the exact sample instant for every metric. Signal checks `GET /api/info` and refuses untested versions; the current allow-list is exactly `0.11.7`.
 - The local adapter extracts only the `pc` fields it explicitly supports and the root observation timestamp. It drops every other state and info field.
 - Remote Signal Nodes authenticate to the Signal Relay with individual device credentials over TLS. They never receive PhoneBox's phone key or webhook key.
 - The Relay sends the aggregate to the PhoneBox agent on loopback. The webhook key is not needed for a local sender.
