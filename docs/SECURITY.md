@@ -12,9 +12,11 @@
 - Each Node receives a unique, revocable credential bound to one opaque device ID.
 - Node-to-Relay traffic uses TLS with certificate verification. Tailscale may be used as a network overlay, not as a reason to disable TLS validation.
 - Credentials are sent in an Authorization header, never in query strings or logs.
-- The Relay enforces payload caps, per-node rate limits, schema validation, session IDs and sequence/replay checks.
+- The Relay enforces payload caps, per-node rate limits, schema validation, timestamps, sequence and replay checks.
 - Credentials must be stored using a platform secret store where available; a production Relay must store only a suitable one-way verifier, not plaintext node secrets.
 - The PhoneBox webhook key is never copied to Nodes. A local Relay posts to the local PhoneBox endpoint without a key.
+
+The initial `signal.node-batch.v1` payload limits and freshness/replay ordering rules are specified in [Relay Node batch protocol](RELAY_PROTOCOL.md). That package currently provides a strict decoder and a process-local replay primitive only. It does not yet provide a TLS endpoint, credential verification, durable replay state, rate limiting or a production Relay. The in-memory replay primitive must not be used to protect a deployed service.
 
 ## PhoneBox restrictions
 
