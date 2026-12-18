@@ -121,7 +121,6 @@ func TestWatchPhoneBoxRejectsIntervalsBelowMinimum(t *testing.T) {
 	}
 }
 
-
 func TestPublishFleetRequiresDeviceAndReport(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"publish-fleet", "--device-id", "device-01"}, &stdout, &stderr); code != 2 {
