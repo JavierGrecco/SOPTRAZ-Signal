@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` transport envelope, replay guards and a single-process file-backed replay checkpoint are implemented on the Relay work branch. A file-backed per-node credential registry now supports one-time 256-bit token issuance, rotation, revocation and constant-time verifier checks; only SHA-256 verifiers are persisted. There is still no network listener, Node sender, transactional multi-instance replay store or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` transport envelope, replay guards and a single-process file-backed replay checkpoint are implemented on the Relay work branch. A file-backed per-node credential registry now supports one-time 256-bit token issuance, rotation, revocation and constant-time verifier checks; only SHA-256 verifiers are persisted. There is still no network listener or Node sender; the file-backed state and credential stores are single-process local checkpoints, not a transactional multi-instance database or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
 
 ## Why Signal exists
 
@@ -69,7 +69,8 @@ The repository currently provides:
 - a strict `signal.node-batch.v1` decoder with a 1 MiB request cap, 256-observation limit, exact device binding, unique observation IDs, five-minute transport freshness window and 30-second clock-skew allowance;
 - a bounded in-memory replay-ordering primitive plus a file-backed checkpoint for one Relay process; the file backend recovers after normal restarts but is not a distributed/transactional production replay boundary;
 - a file-backed per-node credential lifecycle primitive: one-time 256-bit base64url tokens, SHA-256 verifiers at rest, rotation, revocation, constant-time hash comparison and a bounded single-process registry;
-- a reusable Node batch authorization check that binds the authenticated credential identity to the URL device ID and the batch device ID before freshness/replay state is changed; it is not yet wired to an HTTP handler;
+- a reusable Node batch authorization check that binds the authenticated credential identity to the URL device ID and the batch device ID before freshness/replay state is changed;
+- a single-process Relay state snapshot that persists each device's replay position and bounded latest-observation set together, so a batch sequence is not committed separately from its telemetry; it is not yet wired to HTTP ingress;
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
