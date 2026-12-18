@@ -2,6 +2,7 @@ package soptraz
 
 import (
 	_ "embed"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -24,6 +25,9 @@ func TestImportPCCheckMapsOnlyApprovedScalarEvidence(t *testing.T) {
 
 	var memoryPercent, serviceCount, eventCount, criticalCount, statusFound bool
 	for _, observation := range observations {
+		if err := observation.Validate(); err != nil {
+			t.Fatalf("imported observation is invalid: %v", err)
+		}
 		if observation.Producer.Product != model.ProductSOPTRAZ {
 			t.Fatalf("Product = %q, want soptraz", observation.Producer.Product)
 		}
@@ -75,6 +79,13 @@ func TestImportPCCheckPreservesUnavailableMemoryAsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportPCCheck() error = %v", err)
 	}
+	encoded, err := json.Marshal(observations)
+	if err != nil {
+		t.Fatalf("marshal observations: %v", err)
+	}
+	if strings.Contains(string(encoded), "SYNTHETIC_PRIVATE") {
+		t.Fatalf("private fixture marker leaked into observations: %s", encoded)
+	}
 	for _, observation := range observations {
 		if observation.Metric.Name == "system.memory.used_percent" {
 			if observation.Metric.Availability != model.AvailabilityUnknown || string(observation.Metric.Value) != "null" {
@@ -91,7 +102,8 @@ func TestImportPCCheckRequiresExplicitReadOnlyFlags(t *testing.T) {
 	if _, err := ImportPCCheck(strings.NewReader(withoutMutationFlag), "device-1"); err == nil {
 		t.Fatal("expected missing mutations_applied flag to be rejected")
 	}
-	withoutNetworkFlag := strings.Replace(validPCCheck, `  "active_network_tests": false`, "", 1)
+	withoutNetworkFlag := strings.Replace(validPCCheck, `  "mutations_applied": false,
+  "active_network_tests": false`, `  "mutations_applied": false`, 1)
 	if _, err := ImportPCCheck(strings.NewReader(withoutNetworkFlag), "device-1"); err == nil {
 		t.Fatal("expected missing active_network_tests flag to be rejected")
 	}

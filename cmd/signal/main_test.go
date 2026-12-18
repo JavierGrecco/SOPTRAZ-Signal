@@ -13,10 +13,14 @@ func TestImportPCCheckCommandEmitsFilteredObservations(t *testing.T) {
 		"schema_version":"1.4.0",
 		"generated_at":"2026-12-18T10:00:00Z",
 		"status":"attention",
-		"host":{"os":"windows","platform":"Windows","architecture":"amd64"},
+		"summary":"PRIVATE_SUMMARY_TEXT",
+		"host":{"os":"windows","platform":"Windows","architecture":"amd64","cpu_model":"PRIVATE_CPU_MODEL"},
 		"memory":{"available":true,"used_percent":75},
+		"volumes":[{"mount_point":"C:\\Users\\Private","total_bytes":1000,"free_bytes":10}],
 		"processes":{"total":10,"inspected":10,"returned":10},
 		"services":{"inspected":5,"returned":1},
+		"device_errors":{"returned":1,"issues":[{"name":"PRIVATE_DEVICE"}]},
+		"event_logs":{"collection_status":"ok","inspected_count":5,"returned_count":1,"recent":[{"message":"PRIVATE_EVENT"}]},
 		"collections":{"system":"ok","processes":"ok","services":"ok","device_errors":"unsupported","event_logs":"unsupported"},
 		"findings":[{"severity":"warning"}],
 		"mutations_applied":false,
@@ -35,7 +39,7 @@ func TestImportPCCheckCommandEmitsFilteredObservations(t *testing.T) {
 	if !strings.Contains(stdout.String(), `"diagnostic.status"`) {
 		t.Fatalf("expected JSON observations, got %s", stdout.String())
 	}
-	if strings.Contains(stdout.String(), "SYNTHETIC_PRIVATE") || strings.Contains(stdout.String(), "\"summary\"") {
+	if strings.Contains(stdout.String(), "PRIVATE_") || strings.Contains(stdout.String(), "\"summary\"") {
 		t.Fatalf("unexpected raw report fields leaked: %s", stdout.String())
 	}
 }
