@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` Relay transport envelope, a process-local replay guard and a single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests are implemented on the Relay work branch; there is still no network listener, Node sender, transactional multi-instance replay store or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` transport envelope, replay guards and a single-process file-backed replay checkpoint are implemented on the Relay work branch. A file-backed per-node credential registry now supports one-time 256-bit token issuance, rotation, revocation and constant-time verifier checks; only SHA-256 verifiers are persisted. There is still no network listener, Node sender, transactional multi-instance replay store or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
 
 ## Why Signal exists
 
@@ -68,6 +68,7 @@ The repository currently provides:
 - a declarative PhoneBox plugin package that reads only the exact `soptraz.signal.fleet` push key, requests no PhoneBox state fields and renders pushed values as text;
 - a strict `signal.node-batch.v1` decoder with a 1 MiB request cap, 256-observation limit, exact device binding, unique observation IDs, five-minute transport freshness window and 30-second clock-skew allowance;
 - a bounded in-memory replay-ordering primitive plus a file-backed checkpoint for one Relay process; the file backend recovers after normal restarts but is not a distributed/transactional production replay boundary;
+- a file-backed per-node credential lifecycle primitive: one-time 256-bit base64url tokens, SHA-256 verifiers at rest, rotation, revocation, constant-time hash comparison and a bounded single-process registry; it is not yet wired to HTTP ingress or an admin command;
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
@@ -76,6 +77,8 @@ The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check -
 ## Development
 
 Requires Go 1.27.4 (aligned with the current SOPTRAZ toolchain).
+
+Pull-request CI gates run on Linux and Windows. macOS runs weekly (Monday 07:17 UTC), on manual workflow dispatch, and on pushes to `main`, so a busy macOS runner queue does not hold up ordinary PR validation.
 
 ```sh
 go test ./...
