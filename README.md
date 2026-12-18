@@ -53,7 +53,7 @@ Important boundaries:
 - PhoneBox declarative plugins have no network access or sidecar execution. Signal performs I/O; the plugin only renders a declared pushed value.
 - A PhoneBox-derived metric and a SOPTRAZ-derived metric are not automatically independent evidence. Correlation rules must account for shared underlying OS APIs and collector families.
 
-See [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), and [PhoneBox integration](docs/PHONEBOX.md).
+See [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [Upstream contract audit](docs/CONTRACT_AUDIT.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), and [PhoneBox integration](docs/PHONEBOX.md).
 
 ## Current implementation
 
