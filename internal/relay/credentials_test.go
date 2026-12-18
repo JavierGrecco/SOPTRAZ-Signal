@@ -188,6 +188,7 @@ func TestFileCredentialStoreRejectsCorruptStateAndSymlink(t *testing.T) {
 		"{\"schemaVersion\":\"signal.credential-store.v2\",\"credentials\":[]}",
 		"{\"schemaVersion\":\"signal.credential-store.v1\",\"credentials\":null}",
 		"{\"schemaVersion\":\"signal.credential-store.v1\",\"credentials\":[{\"deviceId\":\"device-01\",\"tokenHash\":\"short\",\"generation\":1,\"issuedAt\":\"2026-12-18T12:00:00Z\",\"revokedAt\":null}]}",
+		"{\"schemaVersion\":\"signal.credential-store.v1\",\"credentials\":[{\"deviceId\":\"device-01\",\"tokenHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"generation\":1,\"issuedAt\":\"2026-12-18T12:00:00Z\",\"revokedAt\":null},{\"deviceId\":\"device-02\",\"tokenHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"generation\":1,\"issuedAt\":\"2026-12-18T12:00:00Z\",\"revokedAt\":null}]}",
 	}
 	for index, body := range tests {
 		path := filepath.Join(t.TempDir(), "credentials.json")
