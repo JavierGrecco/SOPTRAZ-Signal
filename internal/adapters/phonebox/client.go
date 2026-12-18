@@ -1,0 +1,261 @@
+package phonebox
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
+)
+
+const (
+	DefaultAgentPort      = 8765
+	SupportedAgentVersion = "0.11.7"
+	MaxInfoResponseBytes  = 32 * 1024
+	MaxStateResponseBytes = 256 * 1024
+)
+
+var supportedAgentVersions = map[string]struct{}{
+	SupportedAgentVersion: {},
+}
+
+// Client reads only the version from /api/info and the allow-listed pc subtree
+// plus the root timestamp from /api/state. It never reads PhoneBox credentials.
+type Client struct {
+	baseURL          string
+	supportedVersions map[string]struct{}
+	httpClient       *http.Client
+	now              func() time.Time
+}
+
+type Snapshot struct {
+	AgentVersion string
+	ObservedAt   time.Time
+	CollectedAt  time.Time
+	PC           PCSnapshot
+}
+
+type PCSnapshot struct {
+	CPU          *float64 `json:"cpu"`
+	CPUTemp      *float64 `json:"cpuTemp"`
+	RAMUsedGB    float64  `json:"ramUsedGb"`
+	RAMTotalGB   float64  `json:"ramTotalGb"`
+	NetDownBps   float64  `json:"netDownBps"`
+	NetUpBps     float64  `json:"netUpBps"`
+	UptimeSec    int64    `json:"uptimeSec"`
+}
+
+type infoResponse struct {
+	Version string `json:"version"`
+}
+
+type stateResponse struct {
+	TimestampMS int64       `json:"ts"`
+	PC          *PCSnapshot `json:"pc"`
+}
+
+// NewClient creates a loopback-only client for the PhoneBox Agent local port.
+// The initial compatibility allow-list is deliberately pinned to one reviewed version.
+func NewClient(port int) (*Client, error) {
+	if port == 0 {
+		port = DefaultAgentPort
+	}
+	if port < 1024 || port > 65535 {
+		return nil, fmt.Errorf("PhoneBox port must be between 1024 and 65535")
+	}
+
+	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	dialer := &net.Dialer{Timeout: 2 * time.Second}
+	transport := &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if addr != address {
+				return nil, errors.New("PhoneBox adapter may connect only to its configured loopback endpoint")
+			}
+			return dialer.DialContext(ctx, network, address)
+		},
+	}
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   2 * time.Second,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	return newClient("http://"+address, supportedAgentVersions, client), nil
+}
+
+func newClient(baseURL string, versions map[string]struct{}, httpClient *http.Client) *Client {
+	copied := make(map[string]struct{}, len(versions))
+	for version := range versions {
+		copied[version] = struct{}{}
+	}
+	return &Client{
+		baseURL:           strings.TrimRight(baseURL, "/"),
+		supportedVersions: copied,
+		httpClient:        httpClient,
+		now:               time.Now,
+	}
+}
+
+// Read fetches a fresh PhoneBox version and state snapshot. It refuses untested
+// agent versions before requesting /api/state and bounds both response bodies.
+func (c *Client) Read(ctx context.Context) (Snapshot, error) {
+	var info infoResponse
+	if err := c.getJSON(ctx, "/api/info", MaxInfoResponseBytes, &info); err != nil {
+		return Snapshot{}, fmt.Errorf("read PhoneBox agent info: %w", err)
+	}
+	version := strings.TrimSpace(info.Version)
+	if version == "" {
+		return Snapshot{}, errors.New("PhoneBox /api/info did not return an agent version")
+	}
+	if _, ok := c.supportedVersions[version]; !ok {
+		return Snapshot{}, fmt.Errorf("unsupported PhoneBox Agent version %q; tested versions: %s", version, SupportedAgentVersion)
+	}
+
+	var state stateResponse
+	if err := c.getJSON(ctx, "/api/state", MaxStateResponseBytes, &state); err != nil {
+		return Snapshot{}, fmt.Errorf("read PhoneBox state: %w", err)
+	}
+	if state.TimestampMS <= 0 {
+		return Snapshot{}, errors.New("PhoneBox /api/state is missing a valid millisecond timestamp")
+	}
+	if state.PC == nil {
+		return Snapshot{}, errors.New("PhoneBox /api/state has no pc snapshot")
+	}
+
+	return Snapshot{
+		AgentVersion: version,
+		ObservedAt:   time.UnixMilli(state.TimestampMS).UTC(),
+		CollectedAt:  c.now().UTC(),
+		PC:           *state.PC,
+	}, nil
+}
+
+func (c *Client) getJSON(ctx context.Context, path string, maxBytes int64, target any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	if err != nil {
+		return fmt.Errorf("create request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("request %s: %w", path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("request %s returned HTTP %d", path, resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return fmt.Errorf("read response body: %w", err)
+	}
+	if int64(len(body)) > maxBytes {
+		return fmt.Errorf("response %s exceeds %d bytes", path, maxBytes)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("decode %s: %w", path, err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return fmt.Errorf("response %s contains multiple JSON values", path)
+		}
+		return fmt.Errorf("response %s has trailing data: %w", path, err)
+	}
+	return nil
+}
+
+// Observations returns a conservative scalar mapping for one PhoneBox snapshot.
+// It excludes host identity, disk labels, GPU names and every non-pc state field.
+func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error) {
+	if strings.TrimSpace(asset.DeviceID) == "" || strings.TrimSpace(asset.Platform) == "" || strings.TrimSpace(asset.Architecture) == "" {
+		return nil, errors.New("asset deviceId, platform and architecture are required")
+	}
+	if s.ObservedAt.IsZero() || s.CollectedAt.IsZero() {
+		return nil, errors.New("snapshot timestamps are required")
+	}
+
+	type metricValue struct {
+		name      string
+		unit      string
+		value     any
+		available bool
+	}
+	values := []metricValue{
+		{name: "cpu.utilization", unit: "percent", value: s.PC.CPU, available: s.PC.CPU != nil},
+		{name: "cpu.temperature", unit: "celsius", value: s.PC.CPUTemp, available: s.PC.CPUTemp != nil},
+		{name: "memory.used", unit: "GB", value: s.PC.RAMUsedGB, available: s.PC.RAMTotalGB > 0},
+		{name: "memory.total", unit: "GB", value: s.PC.RAMTotalGB, available: s.PC.RAMTotalGB > 0},
+		{name: "network.download", unit: "bytes/second", value: s.PC.NetDownBps, available: true},
+		{name: "network.upload", unit: "bytes/second", value: s.PC.NetUpBps, available: true},
+		{name: "system.uptime", unit: "seconds", value: s.PC.UptimeSec, available: true},
+	}
+
+	observations := make([]model.Observation, 0, len(values))
+	for _, metric := range values {
+		idBytes := make([]byte, 16)
+		if _, err := rand.Read(idBytes); err != nil {
+			return nil, fmt.Errorf("generate observation ID: %w", err)
+		}
+		id := "obs-" + hex.EncodeToString(idBytes)
+
+		var raw json.RawMessage
+		availability := model.AvailabilityAvailable
+		if metric.available {
+			encoded, err := json.Marshal(metric.value)
+			if err != nil {
+				return nil, fmt.Errorf("encode %s: %w", metric.name, err)
+			}
+			raw = encoded
+		} else {
+			raw = json.RawMessage("null")
+			availability = model.AvailabilityUnknown
+		}
+
+		observations = append(observations, model.Observation{
+			SchemaVersion: model.ObservationSchemaV1,
+			ID:            id,
+			Asset:         asset,
+			Producer: model.ProducerRef{
+				Product:           model.ProductPhoneBox,
+				Component:         "agent",
+				Version:           s.AgentVersion,
+				AdapterID:         "phonebox-local-state",
+				AdapterVersion:    "0.1.0",
+				CollectorFamily:   "phonebox.system-monitor",
+				MeasurementPath:   "GET /api/state pc." + strings.ReplaceAll(metric.name, ".", "."),
+				IndependenceGroup: "unknown",
+			},
+			Metric: model.Metric{
+				Name:         metric.name,
+				Value:        raw,
+				Unit:         metric.unit,
+				Scope:        model.ScopeHost,
+				Availability: availability,
+			},
+			ObservedAt:  s.ObservedAt,
+			CollectedAt: s.CollectedAt,
+			SampleCount: 1,
+			Coverage:    model.CoveragePartial,
+			Limitations: []string{
+				"PhoneBox /api/state is a panel state contract; only a tested agent version is supported.",
+				"Underlying measurement independence has not been established; this observation cannot independently corroborate another collector.",
+			},
+		})
+	}
+	return observations, nil
+}
