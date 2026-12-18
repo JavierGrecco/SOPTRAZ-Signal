@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache and loopback-only fleet publisher client are implemented. The publisher is not yet wired into a running Relay; SOPTRAZ continuous telemetry and the declarative PhoneBox plugin are also pending.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache and one-shot `publish-fleet` path are implemented. The one-shot path requires an explicitly supplied SOPTRAZ report and publishes only to the local PhoneBox Agent; a networked Relay, SOPTRAZ continuous telemetry and the declarative PhoneBox plugin are still pending.
 
 ## Why Signal exists
 
@@ -64,11 +64,11 @@ The repository currently provides:
 - a PhoneBox loopback client that checks the agent version (initial source-inspected pin: 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
 - a local Signal Node command (`watch-phonebox`) with sequential configurable polling, a 256-observation in-memory latest-state cache, stale-sample rejection and self-contained NDJSON frames;
 - a 20-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
-- a typed fleet-summary contract and a loopback-only PhoneBox publisher client for the Relay (90-second expiry, fixed key and bounded payload);
+- a typed fleet-summary contract and a loopback-only PhoneBox publisher client, wired to a one-shot single-host CLI lifecycle (90-second expiry, fixed key and bounded payload);
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
-The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. The new Node poller currently samples PhoneBox only. A future SOPTRAZ streaming adapter must reuse a stable SOPTRAZ export contract rather than reimplement its collectors. The PhoneBox 0.11.7 pin remains source-inspected and is not live-integration-certified.
+The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. `publish-fleet` collects a fresh PhoneBox snapshot, imports a report supplied by the operator, builds one single-host summary and pushes it to PhoneBox on loopback. Its SOPTRAZ entry is explicitly marked as single-source diagnostic context; it does not compare memory values or claim corroboration. A future SOPTRAZ streaming adapter must reuse a stable SOPTRAZ export contract rather than reimplement its collectors. The PhoneBox 0.11.7 pin remains source-inspected and is not live-integration-certified.
 
 ## Development
 
@@ -81,6 +81,7 @@ go run ./cmd/signal version
 go run ./cmd/signal validate-observation examples/observation.phonebox.json
 go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
 go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --once
+go run ./cmd/signal publish-fleet --device-id device-id-01 --pc-check-report path/to/pc-check.json
 # omit --once to keep polling until Ctrl+C
 ```
 
