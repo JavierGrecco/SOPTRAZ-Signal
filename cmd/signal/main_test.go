@@ -35,7 +35,7 @@ func TestImportPCCheckCommandEmitsFilteredObservations(t *testing.T) {
 	if !strings.Contains(stdout.String(), `"diagnostic.status"`) {
 		t.Fatalf("expected JSON observations, got %s", stdout.String())
 	}
-	if strings.Contains(stdout.String(), "attention") && strings.Contains(stdout.String(), "host") {
+	if strings.Contains(stdout.String(), "SYNTHETIC_PRIVATE") || strings.Contains(stdout.String(), "\"summary\"") {
 		t.Fatalf("unexpected raw report fields leaked: %s", stdout.String())
 	}
 }
