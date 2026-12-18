@@ -35,7 +35,7 @@ func TestReadSupportedVersionAndAllowListedPC(t *testing.T) {
 				"host":"DO_NOT_RETAIN",
 				"rules":[{"name":"PRIVATE"}],
 				"privacy":{"example":true},
-				"pc":{"cpu":31.5,"cpuTemp":49.0,"cpuName":"Test CPU","ramUsedGb":8.0,"ramTotalGb":16.0,"netDownBps":1024.0,"netUpBps":512.0,"disks":[{"name":"PRIVATE_PATH","usedGb":1,"totalGb":2}],"uptimeSec":120}
+				"pc":{"seq":42,"runId":"synthetic-run","cpu":31.5,"cpuTemp":49.0,"cpuName":"Test CPU","ramUsedGb":8.0,"ramTotalGb":16.0,"netDownBps":1024.0,"netUpBps":512.0,"disks":[{"name":"PRIVATE_PATH","usedGb":1,"totalGb":2}],"uptimeSec":120}
 			}`)
 		default:
 			http.NotFound(w, r)
@@ -50,6 +50,12 @@ func TestReadSupportedVersionAndAllowListedPC(t *testing.T) {
 	}
 	if snapshot.AgentVersion != "0.11.7" {
 		t.Fatalf("AgentVersion = %q, want 0.11.7", snapshot.AgentVersion)
+	}
+	if snapshot.PC.RunID != "synthetic-run" || snapshot.PC.Seq != 42 {
+		t.Fatalf("sample identity = (%q, %d), want (synthetic-run, 42)", snapshot.PC.RunID, snapshot.PC.Seq)
+	}
+	if snapshot.FrameAt.UnixMilli() != 1797595200000 {
+		t.Fatalf("FrameAt = %s, want root state frame timestamp", snapshot.FrameAt)
 	}
 	if !stateRequested.Load() {
 		t.Fatal("expected /api/state to be requested for supported version")
@@ -89,8 +95,11 @@ func TestReadSupportedVersionAndAllowListedPC(t *testing.T) {
 		if string(observation.Metric.Value) != expected.value || observation.Metric.Unit != expected.unit {
 			t.Errorf("metric %s = %s %s, want %s %s", observation.Metric.Name, observation.Metric.Value, observation.Metric.Unit, expected.value, expected.unit)
 		}
-		if observation.Coverage != model.CoveragePartial || observation.ObservedAt.UnixMilli() != 1797595200000 {
-			t.Errorf("metric %s lost PhoneBox frame timestamp/partial coverage: observedAt=%s coverage=%s", observation.Metric.Name, observation.ObservedAt, observation.Coverage)
+		if observation.Coverage != model.CoveragePartial || !observation.ObservedAt.Equal(snapshot.CollectedAt) {
+			t.Errorf("metric %s should use the collection-time proxy and partial coverage: observedAt=%s collectedAt=%s coverage=%s", observation.Metric.Name, observation.ObservedAt, snapshot.CollectedAt, observation.Coverage)
+		}
+		if !strings.Contains(strings.Join(observation.Limitations, " "), "root ts is assigned while the state response is assembled") {
+			t.Errorf("metric %s does not explain the source timestamp limitation", observation.Metric.Name)
 		}
 		if observation.Producer.IndependenceGroup != "unknown" {
 			t.Errorf("IndependenceGroup = %q, want unknown", observation.Producer.IndependenceGroup)
@@ -151,9 +160,9 @@ func TestRejectsMissingStateTimestamp(t *testing.T) {
 func TestObservationsKeepMissingCPUAsUnknownNotZero(t *testing.T) {
 	snapshot := Snapshot{
 		AgentVersion: "0.11.7",
-		ObservedAt:   time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC),
+		FrameAt:      time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC),
 		CollectedAt:  time.Date(2026, 12, 18, 10, 0, 0, 1000000, time.UTC),
-		PC:           PCSnapshot{RAMUsedGB: 4, RAMTotalGB: 8},
+		PC:           PCSnapshot{RunID: "synthetic-run", Seq: 1, RAMUsedGB: 4, RAMTotalGB: 8},
 	}
 	observations, err := snapshot.Observations(model.AssetRef{
 		DeviceID: "asset-test-01", Platform: "linux", Architecture: "amd64",
