@@ -13,26 +13,26 @@ import (
 )
 
 const (
-	NodeBatchSchemaV1       = "signal.node-batch.v1"
-	MaxNodeBatchBytes       = 1 << 20
+	NodeBatchSchemaV1        = "signal.node-batch.v1"
+	MaxNodeBatchBytes        = 1 << 20
 	MaxNodeBatchObservations = 256
-	MaxRelayDevices         = 500
-	NodeBatchMaxAge         = 5 * time.Minute
-	NodeBatchMaxFutureSkew  = 30 * time.Second
-	minSessionIDLength      = 22
-	maxSessionIDLength      = 64
+	MaxRelayDevices          = 500
+	NodeBatchMaxAge          = 5 * time.Minute
+	NodeBatchMaxFutureSkew   = 30 * time.Second
+	minSessionIDLength       = 22
+	maxSessionIDLength       = 64
 )
 
 // NodeBatch is the authenticated transport envelope sent by one Signal Node.
 // Its device identity is repeated in each Observation so the Relay can reject
 // attempts to mix data from multiple devices in one request.
 type NodeBatch struct {
-	SchemaVersion string               `json:"schemaVersion"`
-	DeviceID      string               `json:"deviceId"`
-	SessionID     string               `json:"sessionId"`
-	Sequence      uint64               `json:"sequence"`
-	SentAt        time.Time            `json:"sentAt"`
-	Observations  []model.Observation  `json:"observations"`
+	SchemaVersion string              `json:"schemaVersion"`
+	DeviceID      string              `json:"deviceId"`
+	SessionID     string              `json:"sessionId"`
+	Sequence      uint64              `json:"sequence"`
+	SentAt        time.Time           `json:"sentAt"`
+	Observations  []model.Observation `json:"observations"`
 }
 
 // DecodeNodeBatch enforces a byte cap, strict JSON fields, one JSON value and
