@@ -111,3 +111,48 @@ func TestWatchPhoneBoxRejectsIntervalsBelowMinimum(t *testing.T) {
 		t.Fatalf("expected minimum interval message, got %s", stderr.String())
 	}
 }
+
+
+func TestCorrelateCommandEmitsValidatedSingleSourceFinding(t *testing.T) {
+	input := `[
+		{
+			"schemaVersion":"signal.observation.v1",
+			"id":"obs-cli-phonebox",
+			"asset":{"deviceId":"device-01","platform":"linux","architecture":"amd64"},
+			"producer":{"product":"phonebox","component":"agent","version":"0.11.7","adapterId":"phonebox-local-state","adapterVersion":"0.1.0","collectorFamily":"phonebox.system-monitor","measurementPath":"GET /api/state pc.ramUsedGb","independenceGroup":"unknown"},
+			"metric":{"name":"memory.used","value":8,"unit":"GiB","scope":"host","availability":"available"},
+			"observedAt":"2026-12-18T10:00:00Z",
+			"collectedAt":"2026-12-18T10:00:01Z",
+			"sampleCount":1,
+			"coverage":"partial"
+		}
+	]`
+	path := filepath.Join(t.TempDir(), "observations.json")
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"correlate", "--now", "2026-12-18T10:00:02Z", path}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("run() = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"evidenceRelation": "single-source"`) ||
+		!strings.Contains(stdout.String(), "obs-cli-phonebox") {
+		t.Fatalf("expected provenance-aware single-source finding, got %s", stdout.String())
+	}
+}
+
+func TestCorrelateCommandRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
+	input := `[{"schemaVersion":"signal.observation.v1","unexpected":"field"}]`
+	path := filepath.Join(t.TempDir(), "bad-observations.json")
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"correlate", path}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "unknown field") {
+		t.Fatalf("run() = %d, stderr = %s; want strict unknown-field rejection", code, stderr.String())
+	}
+}
