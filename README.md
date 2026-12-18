@@ -63,7 +63,7 @@ The repository currently provides:
 - JSON Schemas for observations, findings, node batches and fleet summaries;
 - a PhoneBox loopback client that checks the agent version (initial source-inspected pin: 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
 - a local Signal Node command (`watch-phonebox`) with sequential configurable polling, a 256-observation in-memory latest-state cache, stale-sample rejection and self-contained NDJSON frames;
-- a 5-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
+- a 20-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
@@ -79,7 +79,7 @@ go vet ./...
 go run ./cmd/signal version
 go run ./cmd/signal validate-observation examples/observation.phonebox.json
 go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
-go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 10s --once
+go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --once
 # omit --once to keep polling until Ctrl+C
 ```
 
