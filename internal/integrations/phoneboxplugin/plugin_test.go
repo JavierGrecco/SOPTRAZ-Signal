@@ -18,6 +18,7 @@ type pluginManifest struct {
 	Author      string `json:"author"`
 	License     string `json:"license"`
 	MinPhoneBox string `json:"minPhoneBox"`
+	Homepage    string `json:"homepage"`
 	Icon        string `json:"icon"`
 	Reads       struct {
 		Push  []string `json:"push"`
@@ -25,13 +26,21 @@ type pluginManifest struct {
 	} `json:"reads"`
 	Locales []string `json:"locales"`
 	Widgets []struct {
-		ID      string   `json:"id"`
-		HTML    string   `json:"html"`
-		CSS     []string `json:"css"`
-		JS      []string `json:"js"`
+		ID    string   `json:"id"`
+		Name  string   `json:"name"`
+		Desc  string   `json:"desc"`
+		HTML  string   `json:"html"`
+		CSS   []string `json:"css"`
+		JS    []string `json:"js"`
+		W     int      `json:"w"`
+		H     int      `json:"h"`
+		MinW  int      `json:"minW"`
+		MinH  int      `json:"minH"`
 		Options []struct {
-			Key  string `json:"key"`
-			Type string `json:"type"`
+			Key     string          `json:"key"`
+			Label   string          `json:"label"`
+			Type    string          `json:"type"`
+			Default json.RawMessage `json:"default"`
 		} `json:"options"`
 	} `json:"widgets"`
 }
