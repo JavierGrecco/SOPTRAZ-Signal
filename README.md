@@ -88,8 +88,13 @@ go run ./cmd/signal validate-observation examples/observation.phonebox.json
 go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
 go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --once
 go run ./cmd/signal publish-fleet --device-id device-id-01 --pc-check-report path/to/pc-check.json
+go run ./cmd/signal relay credential enroll --state-file ./relay/credentials.json --device-id device-id-01
+go run ./cmd/signal relay credential list --state-file ./relay/credentials.json
+# rotate or revoke with the same state-file and --device-id flags
 # omit --once to keep polling until Ctrl+C
 ```
+
+Credential enrollment/rotation prints the newly issued bearer token once to standard output. Capture it directly into a protected secret manager; it is not recoverable from the credential file. Do not paste it into tickets, logs or chat. The commands are local administration only and do not start a Relay listener.
 
 ## Project principles
 
