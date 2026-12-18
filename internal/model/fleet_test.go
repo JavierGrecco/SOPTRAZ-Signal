@@ -104,14 +104,19 @@ func TestFleetSummaryValidateBindsFindingToItsDevice(t *testing.T) {
 	summary := validFleetSummaryForTest()
 	now := summary.GeneratedAt
 	summary.Nodes[0].Findings = []Finding{{
-		SchemaVersion: FindingSchemaV1,
-		ID: "finding-01", AssetID: "another-device",
-		Kind: FindingKindDiagnosticContext, Title: "Diagnostic context",
-		Summary: "A source report contains bounded context.",
-		Severity: FindingSeverityInfo, EvidenceRelation: EvidenceSingleSource,
-		Confidence: FindingConfidenceNotRated, CausalAssessment: CausalNotAssessed,
-		ObservationIDs: []string{"obs-01"}, GeneratedAt: now,
-		Rule: FindingRule{ID: "diagnostic-context", Version: "1"},
+		SchemaVersion:    FindingSchemaV1,
+		ID:               "finding-01",
+		AssetID:          "another-device",
+		Kind:             FindingKindDiagnosticContext,
+		Title:            "Diagnostic context",
+		Summary:          "A source report contains bounded context.",
+		Severity:         FindingSeverityInfo,
+		EvidenceRelation: EvidenceSingleSource,
+		Confidence:       FindingConfidenceNotRated,
+		CausalAssessment: CausalNotAssessed,
+		ObservationIDs:   []string{"obs-01"},
+		GeneratedAt:      now,
+		Rule:             FindingRule{ID: "diagnostic-context", Version: "1"},
 	}}
 	if err := summary.Validate(); err == nil {
 		t.Fatal("Validate() accepted a finding attached to another device")
@@ -121,14 +126,19 @@ func TestFleetSummaryValidateBindsFindingToItsDevice(t *testing.T) {
 func TestFindingValidateRejectsDuplicateObservationIDs(t *testing.T) {
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	finding := Finding{
-		SchemaVersion: FindingSchemaV1,
-		ID: "finding-01", AssetID: "device-01",
-		Kind: FindingKindCorrelation, Title: "Memory samples differ",
-		Summary: "Two comparable samples are outside the reviewed tolerance.",
-		Severity: FindingSeverityUnknown, EvidenceRelation: EvidenceUnknown,
-		Confidence: FindingConfidenceNotRated, CausalAssessment: CausalNotEstablished,
-		ObservationIDs: []string{"obs-01", "obs-01"}, GeneratedAt: now,
-		Rule: FindingRule{ID: "memory-compare", Version: "1"},
+		SchemaVersion:    FindingSchemaV1,
+		ID:               "finding-01",
+		AssetID:          "device-01",
+		Kind:             FindingKindCorrelation,
+		Title:            "Memory samples differ",
+		Summary:          "Two comparable samples are outside the reviewed tolerance.",
+		Severity:         FindingSeverityUnknown,
+		EvidenceRelation: EvidenceUnknown,
+		Confidence:       FindingConfidenceNotRated,
+		CausalAssessment: CausalNotEstablished,
+		ObservationIDs:   []string{"obs-01", "obs-01"},
+		GeneratedAt:      now,
+		Rule:             FindingRule{ID: "memory-compare", Version: "1"},
 	}
 	if err := finding.Validate(); err == nil {
 		t.Fatal("Finding.Validate() accepted duplicate observation IDs")

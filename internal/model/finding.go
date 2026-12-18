@@ -83,9 +83,9 @@ func (f Finding) Validate() error {
 		return fmt.Errorf("unsupported finding schemaVersion %q", f.SchemaVersion)
 	}
 	fields := []struct {
-		name string
+		name  string
 		value string
-		max int
+		max   int
 	}{
 		{"id", f.ID, 128},
 		{"assetId", f.AssetID, 128},
