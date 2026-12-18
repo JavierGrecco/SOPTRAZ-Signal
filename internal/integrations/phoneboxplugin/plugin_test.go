@@ -27,16 +27,16 @@ type pluginManifest struct {
 	} `json:"reads"`
 	Locales []string `json:"locales"`
 	Widgets []struct {
-		ID    string   `json:"id"`
-		Name  string   `json:"name"`
-		Desc  string   `json:"desc"`
-		HTML  string   `json:"html"`
-		CSS   []string `json:"css"`
-		JS    []string `json:"js"`
-		W     int      `json:"w"`
-		H     int      `json:"h"`
-		MinW  int      `json:"minW"`
-		MinH  int      `json:"minH"`
+		ID      string   `json:"id"`
+		Name    string   `json:"name"`
+		Desc    string   `json:"desc"`
+		HTML    string   `json:"html"`
+		CSS     []string `json:"css"`
+		JS      []string `json:"js"`
+		W       int      `json:"w"`
+		H       int      `json:"h"`
+		MinW    int      `json:"minW"`
+		MinH    int      `json:"minH"`
 		Options []struct {
 			Key     string          `json:"key"`
 			Label   string          `json:"label"`
