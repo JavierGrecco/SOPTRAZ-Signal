@@ -254,7 +254,7 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 			Coverage:    model.CoveragePartial,
 			Limitations: []string{
 				"PhoneBox /api/state is a panel state contract; only an explicitly allow-listed agent version is admitted; live compatibility verification is still pending.",
-				"The root state timestamp dates the frame, not the exact sampling instant of each underlying metric."
+				"The root state timestamp dates the frame, not the exact sampling instant of each underlying metric.",
 				"Underlying measurement independence has not been established; this observation cannot independently corroborate another collector.",
 			},
 		})
