@@ -16,6 +16,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/adapters/soptraz"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/node"
+	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/relay"
 )
 
 const version = "0.1.0-dev"
@@ -85,12 +86,128 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runPhoneBoxWatch(args[1:], stdout, stderr)
 	case "publish-fleet":
 		return runPublishFleet(args[1:], stdout, stderr)
+	case "relay":
+		return runRelay(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		printUsage(stdout)
 		return 0
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown command: %s\n", args[0])
 		printUsage(stderr)
+		return 2
+	}
+}
+
+func runRelay(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 1 || args[0] != "credential" {
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
+		return 2
+	}
+	return runRelayCredential(args[1:], stdout, stderr)
+}
+
+func runRelayCredential(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 1 {
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
+		return 2
+	}
+	action := args[0]
+	switch action {
+	case "enroll", "rotate", "revoke", "list":
+	default:
+		_, _ = fmt.Fprintf(stderr, "unknown credential action: %s\n", action)
+		return 2
+	}
+
+	flags := flag.NewFlagSet("relay credential "+action, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	statePath := flags.String("state-file", "", "private credential store path (required)")
+	deviceID := flags.String("device-id", "", "opaque device identifier (required except for list)")
+	if err := flags.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		_, _ = fmt.Fprintln(stderr, "relay credential does not accept positional arguments")
+		return 2
+	}
+	if strings.TrimSpace(*statePath) == "" {
+		_, _ = fmt.Fprintln(stderr, "relay credential requires --state-file")
+		return 2
+	}
+	if action != "list" && strings.TrimSpace(*deviceID) == "" {
+		_, _ = fmt.Fprintf(stderr, "relay credential %s requires --device-id\n", action)
+		return 2
+	}
+
+	store, err := relay.OpenFileCredentialStore(*statePath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "open credential store: %v\n", err)
+		return 1
+	}
+	defer func() { _ = store.Close() }()
+
+	now := time.Now().UTC()
+	switch action {
+	case "enroll", "rotate":
+		var token string
+		if action == "enroll" {
+			token, err = store.Enroll(strings.TrimSpace(*deviceID), now)
+		} else {
+			token, err = store.Rotate(strings.TrimSpace(*deviceID), now)
+		}
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "%s Node credential: %v\n", action, err)
+			return 1
+		}
+		infos, err := store.List()
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "read credential metadata: %v\n", err)
+			return 1
+		}
+		generation := uint64(0)
+		for _, info := range infos {
+			if info.DeviceID == strings.TrimSpace(*deviceID) {
+				generation = info.Generation
+				break
+			}
+		}
+		response := struct {
+			DeviceID   string `json:"deviceId"`
+			Generation uint64 `json:"generation"`
+			Credential string `json:"credential"`
+			Notice     string `json:"notice"`
+		}{
+			DeviceID:   strings.TrimSpace(*deviceID),
+			Generation: generation,
+			Credential: token,
+			Notice:     "shown once; store in a protected secret manager",
+		}
+		if err := json.NewEncoder(stdout).Encode(response); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write one-time credential response: %v; rotate the credential to issue a new token\n", err)
+			return 1
+		}
+		return 0
+	case "revoke":
+		if err := store.Revoke(strings.TrimSpace(*deviceID), now); err != nil {
+			_, _ = fmt.Fprintf(stderr, "revoke Node credential: %v\n", err)
+			return 1
+		}
+		_, _ = fmt.Fprintf(stdout, "revoked credential for device %s\n", strings.TrimSpace(*deviceID))
+		return 0
+	case "list":
+		infos, err := store.List()
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "list Node credentials: %v\n", err)
+			return 1
+		}
+		encoder := json.NewEncoder(stdout)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(infos); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write credential metadata: %v\n", err)
+			return 1
+		}
+		return 0
+	default:
 		return 2
 	}
 }
@@ -258,6 +375,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal import-pc-check <file|-> <device-id>")
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
+	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
@@ -266,4 +384,5 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "allow-listed, privacy-filtered observations.")
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
 	_, _ = fmt.Fprintln(w, "and publishes one bounded summary to the local PhoneBox Agent.")
+	_, _ = fmt.Fprintln(w, "relay credential manages local per-node credentials; enroll/rotate prints the token once.")
 }
