@@ -69,7 +69,7 @@ The repository currently provides:
 - a strict `signal.node-batch.v1` decoder with a 1 MiB request cap, 256-observation limit, exact device binding, unique observation IDs, five-minute transport freshness window and 30-second clock-skew allowance;
 - a bounded in-memory replay-ordering primitive plus a file-backed checkpoint for one Relay process; the file backend recovers after normal restarts but is not a distributed/transactional production replay boundary;
 - a file-backed per-node credential lifecycle primitive: one-time 256-bit base64url tokens, SHA-256 verifiers at rest, rotation, revocation, constant-time hash comparison and a bounded single-process registry;
-- a reusable Node batch authorization check that binds the authenticated credential identity to the URL device ID and the batch device ID before freshness/replay state is changed;
+- a local credential verifier that authenticates opaque per-node bearer tokens; the TLS ingress identity-binding handler is still pending;
 - a single-process Relay state snapshot that persists each device's replay position and bounded latest-observation set together, so a batch sequence is not committed separately from its telemetry; it is not yet wired to HTTP ingress;
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
