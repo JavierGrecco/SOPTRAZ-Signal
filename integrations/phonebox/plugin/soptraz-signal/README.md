@@ -42,4 +42,6 @@ Remove the widget from pages first, then go to **Settings → General → Plugin
 
 PhoneBox's plugin API is pinned to version 1 and `minPhoneBox` is set to 0.11.7. This is a conservative declaration, not evidence that every PhoneBox platform has been tested. The plugin has not yet been live-certified against an installed PhoneBox Agent 0.11.7.
 
+PhoneBox's current plugin runtime disables plugins on iOS, older Android and Android 10 single-process mode; Android 10+ needs a recoverable separate renderer. Desktop/browser panels can run plugins, but a frozen plugin may require a panel reload. These are PhoneBox upstream constraints; check its current platform documentation before installation.
+
 The repository currently has no selected open-source licence. The accompanying LICENSE file is a notice only and grants no redistribution or reuse rights. Do not publish this plugin as a community add-on until the project licence is selected and a real PhoneBox installation test has passed.
