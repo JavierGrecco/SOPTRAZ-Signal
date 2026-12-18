@@ -20,7 +20,7 @@ One node runs on each computer whose observations are to be reported. It has nar
 2. **SOPTRAZ adapter:** initially imports an exported `pc-check --json` or specialist report snapshot. A future streaming adapter consumes a stable, versioned SOPTRAZ output contract. Signal must not repeatedly execute a full diagnostic as a substitute for telemetry.
 3. **Other adapters:** future sources must declare the same provenance, coverage, scope and privacy metadata.
 
-A node converts each usable scalar into a versioned Observation and sends bounded batches to the Relay. It does not accept remote commands.
+A node converts each usable scalar into a versioned Observation. The current M1 single-host command polls PhoneBox, validates each batch, keeps the latest observations in a bounded in-memory store and writes a self-contained JSON-array frame to stdout. Node-to-Relay network transport is not implemented yet. A Node does not accept remote commands.
 
 ### Signal Relay
 
@@ -53,7 +53,7 @@ flowchart LR
   PB --> W["Declarative Signal widget"]
 ```
 
-A single-machine installation can run Node, Relay and PhoneBox on one computer. A fleet deployment runs one Node per source computer and one Relay on a central host. The central PhoneBox installation is optional.
+The diagram shows the target fleet topology, not the current release state. Today, the Node can run locally and emit NDJSON frames; no Relay ingress or remote transport exists yet. A single-machine installation can later run Node, Relay and PhoneBox on one computer. A fleet deployment is a future one-Node-per-computer design with one Relay on a central host. The central PhoneBox installation remains optional.
 
 ## 4. Runtime separation
 
@@ -65,8 +65,8 @@ A single-machine installation can run Node, Relay and PhoneBox on one computer. 
 
 ## 5. Initial operational limits
 
-- Start with a configurable 10-second observation interval where the source supports a live snapshot; respect each source's own sampling and freshness.
+- The PhoneBox Node defaults to a 10-second interval, enforces a 5-second minimum and polls sequentially so requests never overlap. Respect each source's own sampling and freshness.
 - Do not run `pc-check`, event-log collection or disk diagnostics every 10 seconds. These remain explicit snapshots or slower, policy-controlled jobs.
-- Keep only the latest node status in Relay memory in the first release. Restart recovery is achieved by nodes resending their current snapshot.
+- The current Node cache holds at most 256 latest observations in process memory; it is not persisted and is lost on restart. The future Relay will keep only the latest node status in memory in its first release. Restart recovery is achieved by nodes resending their current snapshot.
 - Mark a node stale/offline based on last-seen time; never replace missing readings with zero.
 - Alert rules must be debounced and trend-aware. An isolated spike is not a diagnosis.
