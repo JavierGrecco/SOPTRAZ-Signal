@@ -120,7 +120,7 @@ func TestRunnerOnceReturnsCollectionError(t *testing.T) {
 	var output bytes.Buffer
 	runner := Runner{
 		Source: fixedCollector{err: errors.New("PhoneBox unavailable")},
-		Store: NewStore(), Interval: 10 * time.Second, Output: &output,
+		Store:  NewStore(), Interval: 10 * time.Second, Output: &output,
 	}
 	if err := runner.Run(context.Background(), true); err == nil || !strings.Contains(err.Error(), "PhoneBox unavailable") {
 		t.Fatalf("Run() error = %v, want collection error", err)
