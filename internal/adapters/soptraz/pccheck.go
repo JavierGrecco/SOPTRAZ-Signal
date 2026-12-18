@@ -62,8 +62,8 @@ type pcCheckReport struct {
 	Findings []struct {
 		Severity string `json:"severity"`
 	} `json:"findings"`
-	MutationsApplied   bool `json:"mutations_applied"`
-	ActiveNetworkTests bool `json:"active_network_tests"`
+	MutationsApplied   *bool `json:"mutations_applied"`
+	ActiveNetworkTests *bool `json:"active_network_tests"`
 }
 
 // ImportPCCheck reads only allow-listed summary fields from a SOPTRAZ pc-check
@@ -104,7 +104,10 @@ func ImportPCCheck(r io.Reader, deviceID string) ([]model.Observation, error) {
 	if strings.TrimSpace(report.Status) == "" {
 		return nil, errors.New("pc-check status is required")
 	}
-	if report.MutationsApplied || report.ActiveNetworkTests {
+	if report.MutationsApplied == nil || report.ActiveNetworkTests == nil {
+		return nil, errors.New("pc-check report must explicitly declare read-only and inactive-network flags")
+	}
+	if *report.MutationsApplied || *report.ActiveNetworkTests {
 		return nil, errors.New("pc-check report is outside the expected read-only, inactive-network scope")
 	}
 

@@ -128,6 +128,17 @@ func TestImportPCCheckPreservesUnavailableMemoryAsUnknown(t *testing.T) {
 	t.Fatal("system.memory.used_percent observation not found")
 }
 
+func TestImportPCCheckRequiresExplicitReadOnlyFlags(t *testing.T) {
+	withoutMutationFlag := strings.Replace(validPCCheck, `  "mutations_applied": false,`, "", 1)
+	if _, err := ImportPCCheck(strings.NewReader(withoutMutationFlag), "device-1"); err == nil {
+		t.Fatal("expected missing mutations_applied flag to be rejected")
+	}
+	withoutNetworkFlag := strings.Replace(validPCCheck, `  "active_network_tests": false`, "", 1)
+	if _, err := ImportPCCheck(strings.NewReader(withoutNetworkFlag), "device-1"); err == nil {
+		t.Fatal("expected missing active_network_tests flag to be rejected")
+	}
+}
+
 func TestImportPCCheckRejectsTrailingJSON(t *testing.T) {
 	if _, err := ImportPCCheck(strings.NewReader(validPCCheck+` {}`), "device-1"); err == nil {
 		t.Fatal("expected trailing JSON to be rejected")
