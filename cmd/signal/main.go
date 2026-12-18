@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	signals "os/signal"
 	"runtime"
@@ -99,11 +101,114 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func runRelay(args []string, stdout, stderr io.Writer) int {
-	if len(args) < 1 || args[0] != "credential" {
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
+	if len(args) < 1 {
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <credential|serve> ...")
 		return 2
 	}
-	return runRelayCredential(args[1:], stdout, stderr)
+	switch args[0] {
+	case "credential":
+		return runRelayCredential(args[1:], stdout, stderr)
+	case "serve":
+		return runRelayServe(args[1:], stdout, stderr)
+	default:
+		_, _ = fmt.Fprintf(stderr, "unknown relay command: %s\\n", args[0])
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <credential|serve> ...")
+		return 2
+	}
+}
+
+func runRelayServe(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("relay serve", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	listenAddress := flags.String("listen", "127.0.0.1:8443", "TLS listen address (default: loopback only)")
+	credentialPath := flags.String("credential-file", "", "private per-node credential store path (required)")
+	statePath := flags.String("state-file", "", "private combined Relay state file path (required)")
+	certificateFile := flags.String("tls-cert", "", "TLS server certificate PEM file (required)")
+	privateKeyFile := flags.String("tls-key", "", "TLS server private key PEM file (required)")
+	maxConcurrent := flags.Int("max-concurrent", relay.DefaultRelayMaxConcurrent, "maximum concurrent ingest requests")
+	requestsPerMinute := flags.Float64("requests-per-minute", relay.DefaultRelayRequestsPerMinute, "per-node request rate")
+	requestBurst := flags.Int("request-burst", relay.DefaultRelayRequestBurst, "per-node request burst")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		_, _ = fmt.Fprintln(stderr, "relay serve does not accept positional arguments")
+		return 2
+	}
+	if strings.TrimSpace(*credentialPath) == "" ||
+		strings.TrimSpace(*statePath) == "" ||
+		strings.TrimSpace(*certificateFile) == "" ||
+		strings.TrimSpace(*privateKeyFile) == "" {
+		_, _ = fmt.Fprintln(stderr, "relay serve requires --credential-file, --state-file, --tls-cert and --tls-key")
+		return 2
+	}
+
+	credentials, err := relay.OpenFileCredentialStore(*credentialPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "open Relay credential store: %v\\n", err)
+		return 1
+	}
+	defer func() { _ = credentials.Close() }()
+
+	state, err := relay.OpenFileRelayStateStore(*statePath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "open Relay state store: %v\\n", err)
+		return 1
+	}
+	defer func() { _ = state.Close() }()
+
+	handler, err := relay.NewNodeIngestHandler(relay.NodeIngestConfig{
+		Verifier:          credentials,
+		State:             state,
+		MaxConcurrent:     *maxConcurrent,
+		RequestsPerMinute: *requestsPerMinute,
+		RequestBurst:      *requestBurst,
+	})
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "configure Relay ingest: %v\\n", err)
+		return 2
+	}
+	server, err := relay.NewTLSRelayServer(*listenAddress, *certificateFile, *privateKeyFile, handler)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "configure Relay TLS server: %v\\n", err)
+		return 2
+	}
+	listener, err := net.Listen("tcp", *listenAddress)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "listen for Relay TLS traffic: %v\\n", err)
+		return 1
+	}
+
+	ctx, stop := signals.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	serveErrors := make(chan error, 1)
+	go func() {
+		serveErrors <- server.ServeTLS(listener, "", "")
+	}()
+	_, _ = fmt.Fprintf(stdout, "Signal Relay HTTPS ingest listening on %s\\n", listener.Addr())
+	_, _ = fmt.Fprintln(stdout, "Only authenticated Node observation batches are accepted; remote commands are not supported.")
+	select {
+	case err := <-serveErrors:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			_, _ = fmt.Fprintf(stderr, "Relay TLS server stopped: %v\\n", err)
+			return 1
+		}
+		return 0
+	case <-ctx.Done():
+		shutdownContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownContext); err != nil {
+			_, _ = fmt.Fprintf(stderr, "graceful Relay shutdown failed: %v\\n", err)
+			_ = server.Close()
+			return 1
+		}
+		err := <-serveErrors
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			_, _ = fmt.Fprintf(stderr, "Relay TLS server stopped: %v\\n", err)
+			return 1
+		}
+		return 0
+	}
 }
 
 func runRelayCredential(args []string, stdout, stderr io.Writer) int {
@@ -376,6 +481,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
+	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem>")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
@@ -385,4 +491,5 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
 	_, _ = fmt.Fprintln(w, "and publishes one bounded summary to the local PhoneBox Agent.")
 	_, _ = fmt.Fprintln(w, "relay credential manages local per-node credentials; enroll/rotate prints the token once.")
+	_, _ = fmt.Fprintln(w, "relay serve starts the TLS-only Node observation ingress; it never accepts remote commands.")
 }
