@@ -1,0 +1,51 @@
+{
+  "api": 1,
+  "id": "soptraz-signal",
+  "name": "SOPTRAZ Signal",
+  "description": "A read-only view of the latest SOPTRAZ Signal fleet summary pushed by the local companion.",
+  "version": "0.1.0",
+  "author": "JavierGrecco",
+  "license": "SEE LICENSE",
+  "homepage": "https://github.com/JavierGrecco/SOPTRAZ-Signal",
+  "minPhoneBox": "0.11.7",
+  "icon": "icon.svg",
+  "reads": {
+    "push": ["soptraz.signal.fleet"],
+    "state": []
+  },
+  "locales": ["en"],
+  "widgets": [
+    {
+      "id": "fleet",
+      "name": "Fleet summary",
+      "desc": "Shows the latest local Signal fleet summary and its diagnostic context.",
+      "html": "fleet.html",
+      "css": ["fleet.css"],
+      "js": ["fleet.js"],
+      "w": 8,
+      "h": 4,
+      "minW": 4,
+      "minH": 2,
+      "options": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "default": "SOPTRAZ Signal"
+        },
+        {
+          "key": "showMetrics",
+          "label": "Show metric details",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "key": "showFindings",
+          "label": "Show diagnostic context",
+          "type": "bool",
+          "default": true
+        }
+      ]
+    }
+  ]
+}
