@@ -44,9 +44,11 @@ The PhoneBox phone key and webhook key are not used. A paired phone uses its own
 
 ## Signal to PhoneBox (local output)
 
-The intended Relay publishes an allow-listed fleet summary to `POST /api/push/soptraz.signal.fleet` on a PhoneBox agent running on the same host. The Signal publisher client now validates the typed fleet-summary contract, caps the serialized body at PhoneBox's 64 KiB input limit, uses a fixed key and sets a 90-second TTL so an abandoned value expires. It checks the HTTP response and the returned key/version acknowledgement.
+The Signal publisher validates the typed fleet-summary contract, caps the serialized body at PhoneBox's 64 KiB input limit, uses a fixed key and sets a 90-second TTL so an abandoned value expires. It checks the HTTP response and the returned key/version acknowledgement.
 
-The publisher is loopback-only in production and sends no Authorization token. PhoneBox classifies `/api/push` as a webhook for network senders; local loopback senders do not need the webhook key. This is an implemented adapter, not a running Relay or an end-to-end published fleet value.
+The one-shot `signal publish-fleet` command now wires this publisher into a single-host lifecycle: it imports an explicitly supplied SOPTRAZ `pc-check --json` report, reads a fresh PhoneBox sample on loopback, checks the supplied device ID/platform/architecture metadata, builds a bounded fleet summary and publishes it to `POST /api/push/soptraz.signal.fleet`. Its finding is single-source diagnostic context only; it does not compare RAM metrics or claim corroboration. It does not launch SOPTRAZ.
+
+The publisher is loopback-only in production and sends no Authorization token. PhoneBox classifies `/api/push` as a webhook for network senders; local loopback senders do not need the webhook key. This is a working code path with a simulated HTTP integration test, not a live-certified PhoneBox 0.11.7 installation or a running Relay. The match on device ID/platform/architecture is not cryptographic identity proof.
 
 Remote Nodes must send only to Signal Relay with their own per-node credentials. They must never call PhoneBox's webhook endpoint and never receive the global PhoneBox webhook key.
 
@@ -104,4 +106,4 @@ Example:
 
     go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 30s
 
-This is a local collection loop only. It does not forward data to a Relay, push to PhoneBox or launch SOPTRAZ diagnostics. Agent 0.11.7 remains source-inspected rather than live-integration-certified; the live fixture is still a release gate.
+This is a local collection loop only. It does not forward data to a Relay, push to PhoneBox or launch SOPTRAZ diagnostics. Use the separate `publish-fleet` command for the explicit one-shot local publish described above. Agent 0.11.7 remains source-inspected rather than live-integration-certified; the live fixture is still a release gate.
