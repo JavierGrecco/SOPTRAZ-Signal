@@ -24,7 +24,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [ ] Create deterministic comparison rules with conflict/partial/stale outcomes.
 - [x] Implement a bounded local in-memory latest-observation store with atomic batch validation and stale-sample rejection.
 - [x] Implement a bounded, loopback-only PhoneBox fleet publisher client with a fixed push key, a 90-second TTL and a 64 KiB payload cap.
-- [ ] Wire the publisher into a single-host lifecycle that builds a fleet summary from validated Node state and explicitly imported SOPTRAZ reports.
+- [x] Wire the publisher into a one-shot single-host CLI lifecycle that collects fresh PhoneBox state and explicitly imports a supplied SOPTRAZ report.
 - [ ] Build the declarative PhoneBox widget and install guide.
 - [ ] Verify privacy, size limits, failure handling and compatibility.
 
