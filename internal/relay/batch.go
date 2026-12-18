@@ -23,9 +23,9 @@ const (
 	maxSessionIDLength       = 64
 )
 
-// NodeBatch is the authenticated transport envelope sent by one Signal Node.
-// Its device identity is repeated in each Observation so the Relay can reject
-// attempts to mix data from multiple devices in one request.
+// NodeBatch is the versioned transport envelope sent by one Signal Node.
+// Ingress authentication is a separate required layer. Its device identity is
+// repeated in each Observation to prevent mixing data from multiple devices.
 type NodeBatch struct {
 	SchemaVersion string              `json:"schemaVersion"`
 	DeviceID      string              `json:"deviceId"`
