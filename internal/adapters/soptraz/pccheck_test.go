@@ -11,6 +11,7 @@ import (
 
 // Synthetic fixture based on the published SOPTRAZ pc-check v1.4.0 JSON shape.
 // It deliberately contains fake private markers to prove the importer drops raw details.
+
 //go:embed testdata/pc-check-v1.4.0.synthetic.json
 var validPCCheck string
 
