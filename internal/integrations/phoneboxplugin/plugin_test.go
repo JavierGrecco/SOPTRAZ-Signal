@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
+	"fmt"
 )
 
 type pluginManifest struct {
@@ -147,6 +149,88 @@ func TestPhoneBoxPluginUsesTextRenderingAndNoActiveCapabilities(t *testing.T) {
 		if strings.Contains(js, forbidden) {
 			t.Fatalf("plugin script contains forbidden active capability or unsafe rendering %q", forbidden)
 		}
+	}
+}
+
+
+func TestPhoneBoxPluginPackageFitsUpstreamLimits(t *testing.T) {
+	dir := bundleDir(t)
+	if filepath.Base(dir) != "soptraz-signal" {
+		t.Fatalf("plugin folder = %q, want folder name equal to manifest id", filepath.Base(dir))
+	}
+	var fileCount int
+	var totalBytes int64
+	err := filepath.WalkDir(dir, func(filePath string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("plugin package contains symlink %q", filePath)
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("plugin package contains non-regular file %q", filePath)
+		}
+		fileCount++
+		if fileCount > 100 {
+			return fmt.Errorf("plugin package exceeds 100 files")
+		}
+		if info.Size() > 512*1024 {
+			return fmt.Errorf("plugin package file %q exceeds 512 KiB", filePath)
+		}
+		relative, err := filepath.Rel(dir, filePath)
+		if err != nil {
+			return err
+		}
+		slashPath := filepath.ToSlash(relative)
+		if !utf8.ValidString(slashPath) {
+			return fmt.Errorf("plugin package path %q is not UTF-8", slashPath)
+		}
+		switch {
+		case slashPath == "plugin.json":
+			if info.Size() > 32*1024 {
+				return fmt.Errorf("plugin.json exceeds 32 KiB")
+			}
+		case strings.HasPrefix(slashPath, "locales/"):
+			if info.Size() > 16*1024 {
+				return fmt.Errorf("locale %q exceeds 16 KiB", slashPath)
+			}
+		case slashPath == "icon.svg":
+			if info.Size() > 64*1024 {
+				return fmt.Errorf("plugin icon exceeds 64 KiB")
+			}
+		case filepath.Ext(slashPath) == ".html",
+			filepath.Ext(slashPath) == ".css",
+			filepath.Ext(slashPath) == ".js",
+			filepath.Ext(slashPath) == ".json",
+			filepath.Ext(slashPath) == ".svg",
+			filepath.Ext(slashPath) == ".png",
+			filepath.Ext(slashPath) == ".webp",
+			filepath.Ext(slashPath) == ".jpg",
+			filepath.Ext(slashPath) == ".woff2",
+			strings.HasPrefix(slashPath, "README"),
+			strings.HasPrefix(slashPath, "LICENSE"),
+			strings.HasSuffix(slashPath, ".md"):
+		default:
+			return fmt.Errorf("plugin package contains unsupported file %q", slashPath)
+		}
+		totalBytes += info.Size()
+		if totalBytes > 2*1024*1024 {
+			return fmt.Errorf("plugin package exceeds 2 MiB")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fileCount == 0 {
+		t.Fatal("plugin package is empty")
 	}
 }
 
