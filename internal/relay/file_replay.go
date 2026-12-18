@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -72,7 +73,9 @@ func OpenFileReplayGuard(path string) (*FileReplayGuard, error) {
 	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
 		return nil, errors.New("replay state parent must be a real directory, not a symlink")
 	}
-	if dirInfo.Mode().Perm()&0o022 != 0 {
+	// Windows ACLs are not represented by os.FileMode permissions; the
+	// installation must secure the directory through its account ACL there.
+	if runtime.GOOS != "windows" && dirInfo.Mode().Perm()&0o022 != 0 {
 		return nil, errors.New("replay state directory must not be group- or world-writable")
 	}
 
@@ -125,7 +128,7 @@ func (g *FileReplayGuard) load() error {
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return errors.New("replay state path must be a regular file, not a symlink or special file")
 	}
-	if info.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		if err := os.Chmod(g.path, 0o600); err != nil {
 			return fmt.Errorf("secure replay state file permissions: %w", err)
 		}
