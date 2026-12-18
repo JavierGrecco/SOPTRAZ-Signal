@@ -340,7 +340,7 @@ func (s *FileCredentialStore) Authenticate(token string) (string, error) {
 		return "", ErrInvalidNodeCredential
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(raw) != NodeCredentialBytes {
+	if err != nil || len(raw) != NodeCredentialBytes || base64.RawURLEncoding.EncodeToString(raw) != token {
 		return "", ErrInvalidNodeCredential
 	}
 	digest := sha256.Sum256(raw)
