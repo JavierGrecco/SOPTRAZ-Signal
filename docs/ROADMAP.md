@@ -21,8 +21,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Add an explicit, version-pinned SOPTRAZ `pc-check --json` importer for bounded scalar summaries.
 - [x] Expose `signal import-pc-check <file|-> <device-id>` without executing SOPTRAZ.
 - [ ] Agree a stable SOPTRAZ export contract; do not depend on internal packages.
-- [x] Implement the first deterministic PhoneBox/SOPTRAZ host-memory comparison with conflict/partial/stale outcomes and an explicit independence gate.
-- [ ] Expand reviewed comparison rules only for metrics with equivalent semantics and validated units.
+- [ ] Create deterministic comparison rules with conflict/partial/stale outcomes.
 - [x] Implement a bounded local in-memory latest-observation store with atomic batch validation and stale-sample rejection.
 - [ ] Push a bounded `soptraz.signal.fleet` value to a local PhoneBox Agent.
 - [ ] Build the declarative PhoneBox widget and install guide.

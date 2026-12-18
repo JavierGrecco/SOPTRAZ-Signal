@@ -63,13 +63,11 @@ The repository currently provides:
 - JSON Schemas for observations, findings, node batches and fleet summaries;
 - a PhoneBox loopback client that checks the agent version (initial source-inspected pin: 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
 - a local Signal Node command (`watch-phonebox`) with sequential configurable polling, a 256-observation in-memory latest-state cache, stale-sample rejection and self-contained NDJSON frames;
-- a deterministic first correlation rule for PhoneBox/SOPTRAZ host memory-used observations, with unit conversion, freshness/skew gates, conflict/partial/stale/single-source outcomes and a strict independence requirement;
-- a `signal correlate` command that accepts a bounded validated Observation array and emits schema-validated Findings;
 - a 5-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
-The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. The new Node poller currently samples PhoneBox only. The first correlation rule compares PhoneBox memory-used with the SOPTRAZ pc-check memory-used summary; both current adapters mark measurement independence unknown, so the rule never claims independent corroboration from the live adapters. A future SOPTRAZ streaming adapter must reuse a stable SOPTRAZ export contract rather than reimplement its collectors. The PhoneBox 0.11.7 pin remains source-inspected and is not live-integration-certified.
+The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. The new Node poller currently samples PhoneBox only. A future SOPTRAZ streaming adapter must reuse a stable SOPTRAZ export contract rather than reimplement its collectors. The PhoneBox 0.11.7 pin remains source-inspected and is not live-integration-certified.
 
 ## Development
 
@@ -82,7 +80,6 @@ go run ./cmd/signal version
 go run ./cmd/signal validate-observation examples/observation.phonebox.json
 go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
 go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 10s --once
-go run ./cmd/signal correlate observations.json
 # omit --once to keep polling until Ctrl+C
 ```
 
