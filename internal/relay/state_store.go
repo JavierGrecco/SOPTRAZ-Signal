@@ -260,13 +260,13 @@ func (s *FileRelayStateStore) Accept(batch NodeBatch, now time.Time) error {
 	for _, incoming := range batch.Observations {
 		key := identityForMetric(incoming)
 		if _, duplicate := seenIncoming[key]; duplicate {
-			return errors.New("Node batch contains duplicate metric identity")
+			return ErrDuplicateMetricIdentity
 		}
 		seenIncoming[key] = struct{}{}
 		current, exists := observations[key]
 		if !exists {
 			if len(observations) >= MaxNodeStoredObservations {
-				return fmt.Errorf("stored node observations exceed %d entries", MaxNodeStoredObservations)
+				return fmt.Errorf("%w: observations exceed %d entries", ErrNodeStateCapacity, MaxNodeStoredObservations)
 			}
 			observations[key] = cloneObservation(incoming)
 			continue
@@ -299,7 +299,7 @@ func (s *FileRelayStateStore) Accept(batch NodeBatch, now time.Time) error {
 	}
 	next[batch.DeviceID] = nextNode
 	if err := s.persist(next); err != nil {
-		return fmt.Errorf("persist combined replay and telemetry state: %w", err)
+		return fmt.Errorf("%w: persist combined replay and telemetry state: %v", ErrRelayStatePersistence, err)
 	}
 	s.nodes = next
 	return nil
