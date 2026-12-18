@@ -102,13 +102,21 @@ Implemented in `internal/relay`:
 - file-backed Node credential lifecycle with one-time 256-bit tokens, SHA-256 verifiers, rotation/revocation and constant-time authentication checks;
 - `AuthorizeNodeBatch`, which binds the credential's authenticated device ID to the URL path and batch envelope before semantic/freshness validation.
 
+Implemented in `internal/relay` (additional state-store work):
+- combined single-process `signal.relay-state.v1` snapshot containing session/sequence replay position, relay receive time and up to 256 latest observations per device;
+- atomic persistence of replay position and merged observations in the same bounded file snapshot;
+- rejects duplicate metric identities in one incoming batch and preserves the newer measurement when a later batch carries an older sample;
+- defensive sorted snapshots, restart recovery, exclusive process lock and bounded state size (64 MiB).
+
+The combined snapshot supersedes separate replay-position handling for any future handler that uses `FileRelayStateStore.Accept`. It remains a one-process file store; do not wire separate `FileReplayGuard` state into ingress and assume that would be atomic with the observations.
+
 Still required before any network deployment:
 - TLS listener and certificate lifecycle;
 - TLS listener and HTTP authentication middleware that invokes `AuthorizeNodeBatch` after bounded body decoding;
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - per-node rate limits and concurrency bounds;
-- durable or restart-safe latest-state storage and offline/stale derivation;
+- multi-instance transactional storage and offline/stale derivation;
 - structured redacted audit logging, service configuration and operational runbooks;
 - full security review and live multi-node end-to-end tests.
 
