@@ -100,7 +100,7 @@ Implemented in `internal/relay`:
 - bounded in-memory replay-ordering primitive for tests;
 - single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests;
 - file-backed Node credential lifecycle with one-time 256-bit tokens, SHA-256 verifiers, rotation/revocation and constant-time authentication checks;
-- `AuthorizeNodeBatch`, which binds the credential's authenticated device ID to the URL path and batch envelope before semantic/freshness validation.
+- the local credential registry, which verifies per-node bearer tokens; URL/path/envelope identity binding is pending in the HTTP handler.
 
 Implemented in `internal/relay` (additional state-store work):
 - combined single-process `signal.relay-state.v1` snapshot containing session/sequence replay position, relay receive time and up to 256 latest observations per device;
@@ -112,7 +112,7 @@ The combined snapshot supersedes separate replay-position handling for any futur
 
 Still required before any network deployment:
 - TLS listener and certificate lifecycle;
-- TLS listener and HTTP authentication middleware that invokes `AuthorizeNodeBatch` after bounded body decoding;
+- TLS listener and HTTP authentication middleware that verifies the token and binds its device ID to both URL and batch identities after bounded body decoding;
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - per-node rate limits and concurrency bounds;
