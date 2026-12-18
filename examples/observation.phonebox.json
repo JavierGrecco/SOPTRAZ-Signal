@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "signal.observation.v1",
+  "id": "obs-example-phonebox-cpu-001",
+  "asset": {
+    "deviceId": "device-demo-01",
+    "alias": "workstation-demo",
+    "platform": "windows",
+    "architecture": "amd64"
+  },
+  "producer": {
+    "product": "phonebox",
+    "component": "agent",
+    "version": "unknown",
+    "adapterId": "phonebox-local-state",
+    "adapterVersion": "0.1.0",
+    "collectorFamily": "phonebox.system-monitor",
+    "measurementPath": "GET /api/state -> pc (loopback; pc fields only)",
+    "independenceGroup": "phonebox.system-monitor"
+  },
+  "metric": {
+    "name": "cpu.utilization",
+    "value": 34.7,
+    "unit": "percent",
+    "scope": "host",
+    "availability": "available"
+  },
+  "observedAt": "2026-12-18T10:00:00Z",
+  "collectedAt": "2026-12-18T10:00:00.120Z",
+  "sampleCount": 1,
+  "coverage": "partial",
+  "limitations": [
+    "Example fixture only; this is not a live reading.",
+    "PhoneBox and SOPTRAZ values must not be treated as independent until their underlying measurement paths have been mapped."
+  ]
+}

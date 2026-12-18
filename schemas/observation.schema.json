@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JavierGrecco/SOPTRAZ-Signal/blob/main/schemas/observation.schema.json",
+  "title": "SOPTRAZ Signal Observation v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "asset", "producer", "metric", "observedAt", "collectedAt", "sampleCount", "coverage"],
+  "properties": {
+    "schemaVersion": { "const": "signal.observation.v1" },
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deviceId", "platform", "architecture"],
+      "properties": {
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "alias": { "type": "string", "maxLength": 128 },
+        "platform": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "architecture": { "type": "string", "minLength": 1, "maxLength": 32 }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product", "component", "version", "adapterId", "adapterVersion", "collectorFamily", "measurementPath", "independenceGroup"],
+      "properties": {
+        "product": { "enum": ["soptraz", "phonebox", "signal", "other"] },
+        "component": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "adapterId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adapterVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "collectorFamily": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "measurementPath": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "independenceGroup": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Use 'unknown' when the underlying collection path cannot be established. Equal groups are not independent evidence." }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value", "unit", "scope", "availability"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "value": {
+          "description": "A scalar measurement only. Keep complex diagnostic evidence in a source report, not in this telemetry envelope.",
+          "oneOf": [
+            { "type": "number" },
+            { "type": "string" },
+            { "type": "boolean" },
+            { "type": "null" }
+          ]
+        },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 32, "description": "Use '1' for dimensionless values." },
+        "scope": { "enum": ["host", "process", "device", "volume", "interface", "service", "application"] },
+        "scopeId": { "type": "string", "maxLength": 128 },
+        "availability": { "enum": ["available", "partial", "unknown", "unavailable", "unsupported", "blocked", "error"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "scope": { "not": { "const": "host" } } }, "required": ["scope"] },
+          "then": { "required": ["scopeId"] }
+        },
+        {
+          "if": { "properties": { "availability": { "enum": ["available", "partial"] } }, "required": ["availability"] },
+          "then": { "properties": { "value": { "not": { "type": "null" } } } }
+        }
+      ]
+    },
+    "observedAt": { "type": "string", "format": "date-time" },
+    "collectedAt": { "type": "string", "format": "date-time" },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "type": "string", "format": "date-time" },
+        "end": { "type": "string", "format": "date-time" }
+      }
+    },
+    "sampleCount": { "type": "integer", "minimum": 1 },
+    "coverage": { "enum": ["complete", "partial", "unknown"] },
+    "limitations": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 32 }
+  }
+}

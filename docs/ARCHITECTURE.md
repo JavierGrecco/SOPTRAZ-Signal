@@ -1,0 +1,72 @@
+# Architecture
+
+## 1. Responsibility boundaries
+
+Signal is an integration and evidence-correlation layer, not a replacement diagnostic engine.
+
+- **SOPTRAZ Field** owns local technical diagnostics, source-specific interpretation, evidence and intervention records.
+- **PhoneBox** owns its own readers, panel state, widgets and notifications.
+- **Signal** owns adapters, transport, provenance normalization, correlation, fleet aggregation and output adapters.
+
+SOPTRAZ Field must remain fully operational without Signal. Signal must remain operational without PhoneBox. PhoneBox is integrated as an optional source and presentation target, not vendored or forked.
+
+## 2. Deployment units
+
+### Signal Node
+
+One node runs on each computer whose observations are to be reported. It has narrowly scoped source adapters:
+
+1. **PhoneBox local-state adapter (optional):** reads the local agent over loopback. It extracts only the allow-listed `pc` fields from `GET /api/state`; it does not retain the full response.
+2. **SOPTRAZ adapter:** initially imports an exported `pc-check --json` or specialist report snapshot. A future streaming adapter consumes a stable, versioned SOPTRAZ output contract. Signal must not repeatedly execute a full diagnostic as a substitute for telemetry.
+3. **Other adapters:** future sources must declare the same provenance, coverage, scope and privacy metadata.
+
+A node converts each usable scalar into a versioned Observation and sends bounded batches to the Relay. It does not accept remote commands.
+
+### Signal Relay
+
+The Relay is the trust boundary for multi-machine aggregation:
+
+- authenticates a unique credential for each node;
+- binds credentials to opaque device IDs and an allow-listed set of capabilities;
+- validates schema, timestamps, sequence and payload sizes;
+- rejects replayed or stale sessions;
+- keeps the latest accepted state per device in the first release;
+- produces an allow-listed fleet summary;
+- optionally forwards that summary to a PhoneBox agent on the same host.
+
+The first release does not need a long-term telemetry database. SOPTRAZ remains the owner of diagnostic reports and intervention evidence. Historical retention should be added only with an explicit privacy and storage design.
+
+## 3. Data flow
+
+```mermaid
+flowchart LR
+  subgraph Host["Each managed computer"]
+    S["SOPTRAZ Field reports"]
+    P["PhoneBox local agent /api/state"]
+    N["Signal Node"]
+    S --> N
+    P -->|"loopback; pc allow-list"| N
+  end
+  N -->|"TLS + node credential"| R["Signal Relay"]
+  R --> F["Validated fleet state"]
+  F -->|"loopback POST /api/push"| PB["PhoneBox on relay host"]
+  PB --> W["Declarative Signal widget"]
+```
+
+A single-machine installation can run Node, Relay and PhoneBox on one computer. A fleet deployment runs one Node per source computer and one Relay on a central host. The central PhoneBox installation is optional.
+
+## 4. Runtime separation
+
+- Node polling and transport are independent from the PhoneBox panel's refresh cycle.
+- A local PhoneBox source is polled through loopback only. Signal does not use the PhoneBox phone key, webhook key or config file.
+- The Relay's PhoneBox output is also loopback-only. The PhoneBox webhook key is not distributed to managed nodes.
+- The declarative PhoneBox widget has no network, process execution or secret access. It renders only a declared pushed key.
+- Other presentation targets can be added without changing source collectors or the observation contract.
+
+## 5. Initial operational limits
+
+- Start with a configurable 10-second observation interval where the source supports a live snapshot; respect each source's own sampling and freshness.
+- Do not run `pc-check`, event-log collection or disk diagnostics every 10 seconds. These remain explicit snapshots or slower, policy-controlled jobs.
+- Keep only the latest node status in Relay memory in the first release. Restart recovery is achieved by nodes resending their current snapshot.
+- Mark a node stale/offline based on last-seen time; never replace missing readings with zero.
+- Alert rules must be debounced and trend-aware. An isolated spike is not a diagnosis.
