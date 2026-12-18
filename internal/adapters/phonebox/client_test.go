@@ -141,6 +141,22 @@ func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
 	}
 }
 
+func TestRejectsMissingPCSampleIdentity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/info" {
+			_, _ = fmt.Fprint(w, `{"version":"0.11.7"}`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"ts":1797595200000,"pc":{"seq":0,"runId":"","cpu":12}}`)
+	}))
+	defer server.Close()
+
+	client := newClient(server.URL, supportedAgentVersions, testHTTPClient())
+	if _, err := client.Read(context.Background()); err == nil || !strings.Contains(err.Error(), "sample identity") {
+		t.Fatalf("Read() error = %v, want missing PC sample identity error", err)
+	}
+}
+
 func TestRejectsMissingStateTimestamp(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/info" {
