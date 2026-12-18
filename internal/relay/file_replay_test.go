@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -111,15 +112,17 @@ func TestFileReplayGuardRejectsSymlinksAndWritableDirectory(t *testing.T) {
 		}
 	}
 
-	dir := filepath.Join(root, "writable")
-	if err := os.Mkdir(dir, 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(dir, 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := OpenFileReplayGuard(filepath.Join(dir, "replay.json")); err == nil {
-		t.Fatal("OpenFileReplayGuard() accepted a group/world-writable directory")
+	if runtime.GOOS != "windows" {
+		dir := filepath.Join(root, "writable")
+		if err := os.Mkdir(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := OpenFileReplayGuard(filepath.Join(dir, "replay.json")); err == nil {
+			t.Fatal("OpenFileReplayGuard() accepted a group/world-writable directory")
+		}
 	}
 }
 
