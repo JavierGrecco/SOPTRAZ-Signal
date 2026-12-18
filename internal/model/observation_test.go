@@ -36,20 +36,37 @@ func TestValidObservation(t *testing.T) {
 	}
 }
 
-func TestAvailableMetricRequiresValue(t *testing.T) {
+func TestAvailableMetricRequiresNonNullValue(t *testing.T) {
 	observation := validObservation()
 	observation.Metric.Value = []byte("null")
 	if err := observation.Validate(); err == nil {
-		t.Fatal("expected missing value to be rejected")
+		t.Fatal("expected available metric with null value to be rejected")
 	}
 }
 
-func TestUnknownCanHaveNoValue(t *testing.T) {
+func TestUnknownMetricUsesExplicitNull(t *testing.T) {
+	observation := validObservation()
+	observation.Metric.Availability = AvailabilityUnknown
+	observation.Metric.Value = []byte("null")
+	if err := observation.Validate(); err != nil {
+		t.Fatalf("unknown metric with explicit null should be valid: %v", err)
+	}
+}
+
+func TestUnknownMetricStillRequiresValueField(t *testing.T) {
 	observation := validObservation()
 	observation.Metric.Availability = AvailabilityUnknown
 	observation.Metric.Value = nil
-	if err := observation.Validate(); err != nil {
-		t.Fatalf("unknown metric without value should be valid: %v", err)
+	if err := observation.Validate(); err == nil {
+		t.Fatal("expected missing value field to be rejected")
+	}
+}
+
+func TestRejectsComplexMetricValue(t *testing.T) {
+	observation := validObservation()
+	observation.Metric.Value = []byte(`{"raw":1}`)
+	if err := observation.Validate(); err == nil {
+		t.Fatal("expected object metric value to be rejected")
 	}
 }
 
@@ -69,10 +86,8 @@ func TestDecodeRejectsUnknownFields(t *testing.T) {
 }
 
 func TestDecodeRejectsMultipleValues(t *testing.T) {
-	observation := validObservation()
 	payload := `{"schemaVersion":"signal.observation.v1"} {}`
 	if _, err := DecodeObservation(strings.NewReader(payload)); err == nil {
 		t.Fatal("expected trailing JSON value to be rejected")
 	}
-	_ = observation
 }

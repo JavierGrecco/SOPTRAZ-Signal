@@ -57,17 +57,17 @@ const (
 )
 
 type Observation struct {
-	SchemaVersion string       `json:"schemaVersion"`
-	ID            string       `json:"id"`
-	Asset         AssetRef     `json:"asset"`
-	Producer      ProducerRef  `json:"producer"`
-	Metric        Metric       `json:"metric"`
-	ObservedAt    time.Time    `json:"observedAt"`
-	CollectedAt   time.Time    `json:"collectedAt"`
-	Window        *TimeWindow  `json:"window,omitempty"`
-	SampleCount   int          `json:"sampleCount"`
-	Coverage      Coverage     `json:"coverage"`
-	Limitations   []string     `json:"limitations,omitempty"`
+	SchemaVersion string      `json:"schemaVersion"`
+	ID            string      `json:"id"`
+	Asset         AssetRef    `json:"asset"`
+	Producer      ProducerRef `json:"producer"`
+	Metric        Metric      `json:"metric"`
+	ObservedAt    time.Time   `json:"observedAt"`
+	CollectedAt   time.Time   `json:"collectedAt"`
+	Window        *TimeWindow `json:"window,omitempty"`
+	SampleCount   int         `json:"sampleCount"`
+	Coverage      Coverage    `json:"coverage"`
+	Limitations   []string    `json:"limitations,omitempty"`
 }
 
 type AssetRef struct {
@@ -78,14 +78,14 @@ type AssetRef struct {
 }
 
 type ProducerRef struct {
-	Product             Product `json:"product"`
-	Component           string  `json:"component"`
-	Version             string  `json:"version"`
-	AdapterID           string  `json:"adapterId"`
-	AdapterVersion      string  `json:"adapterVersion"`
-	CollectorFamily     string  `json:"collectorFamily"`
-	MeasurementPath     string  `json:"measurementPath"`
-	IndependenceGroup   string  `json:"independenceGroup"`
+	Product           Product `json:"product"`
+	Component         string  `json:"component"`
+	Version           string  `json:"version"`
+	AdapterID         string  `json:"adapterId"`
+	AdapterVersion    string  `json:"adapterVersion"`
+	CollectorFamily   string  `json:"collectorFamily"`
+	MeasurementPath   string  `json:"measurementPath"`
+	IndependenceGroup string  `json:"independenceGroup"`
 }
 
 type Metric struct {
@@ -137,28 +137,57 @@ func (o Observation) Validate() error {
 	if o.SchemaVersion != ObservationSchemaV1 {
 		return fmt.Errorf("unsupported schemaVersion %q", o.SchemaVersion)
 	}
-	if !required(o.ID) {
-		return errors.New("id is required")
+	if err := requireLength("id", o.ID, 128); err != nil {
+		return err
 	}
-	if len(o.ID) > 128 {
-		return errors.New("id exceeds 128 characters")
+	if err := requireLength("asset.deviceId", o.Asset.DeviceID, 128); err != nil {
+		return err
 	}
-	if !required(o.Asset.DeviceID) || !required(o.Asset.Platform) || !required(o.Asset.Architecture) {
-		return errors.New("asset.deviceId, asset.platform and asset.architecture are required")
+	if err := requireLength("asset.alias", o.Asset.Alias, 128); err != nil {
+		return err
 	}
-	if !required(o.Producer.Component) || !required(o.Producer.Version) ||
-		!required(o.Producer.AdapterID) || !required(o.Producer.AdapterVersion) ||
-		!required(o.Producer.CollectorFamily) || !required(o.Producer.MeasurementPath) ||
-		!required(o.Producer.IndependenceGroup) {
-		return errors.New("producer component, version, adapter, collector, measurementPath and independenceGroup are required")
+	if err := requireLength("asset.platform", o.Asset.Platform, 64); err != nil {
+		return err
+	}
+	if err := requireLength("asset.architecture", o.Asset.Architecture, 32); err != nil {
+		return err
+	}
+
+	if err := requireLength("producer.component", o.Producer.Component, 128); err != nil {
+		return err
+	}
+	if err := requireLength("producer.version", o.Producer.Version, 64); err != nil {
+		return err
+	}
+	if err := requireLength("producer.adapterId", o.Producer.AdapterID, 128); err != nil {
+		return err
+	}
+	if err := requireLength("producer.adapterVersion", o.Producer.AdapterVersion, 64); err != nil {
+		return err
+	}
+	if err := requireLength("producer.collectorFamily", o.Producer.CollectorFamily, 128); err != nil {
+		return err
+	}
+	if err := requireLength("producer.measurementPath", o.Producer.MeasurementPath, 256); err != nil {
+		return err
+	}
+	if err := requireLength("producer.independenceGroup", o.Producer.IndependenceGroup, 128); err != nil {
+		return err
 	}
 	switch o.Producer.Product {
 	case ProductSOPTRAZ, ProductPhoneBox, ProductSignal, ProductOther:
 	default:
 		return fmt.Errorf("unsupported producer.product %q", o.Producer.Product)
 	}
-	if !required(o.Metric.Name) || !required(o.Metric.Unit) {
-		return errors.New("metric.name and metric.unit are required")
+
+	if err := requireLength("metric.name", o.Metric.Name, 128); err != nil {
+		return err
+	}
+	if err := requireLength("metric.unit", o.Metric.Unit, 32); err != nil {
+		return err
+	}
+	if err := requireLength("metric.scopeId", o.Metric.ScopeID, 128); err != nil {
+		return err
 	}
 	switch o.Metric.Scope {
 	case ScopeHost, ScopeProcess, ScopeDevice, ScopeVolume, ScopeInterface, ScopeService, ScopeApplication:
@@ -168,19 +197,25 @@ func (o Observation) Validate() error {
 	if o.Metric.Scope != ScopeHost && !required(o.Metric.ScopeID) {
 		return errors.New("metric.scopeId is required for non-host metrics")
 	}
+
 	switch o.Metric.Availability {
 	case AvailabilityAvailable, AvailabilityPartial, AvailabilityUnknown,
 		AvailabilityUnavailable, AvailabilityUnsupported, AvailabilityBlocked, AvailabilityError:
 	default:
 		return fmt.Errorf("unsupported metric.availability %q", o.Metric.Availability)
 	}
-	hasValue := len(o.Metric.Value) > 0 && !bytes.Equal(bytes.TrimSpace(o.Metric.Value), []byte("null"))
-	if hasValue && !json.Valid(o.Metric.Value) {
-		return errors.New("metric.value must be valid JSON")
+	rawValue := bytes.TrimSpace(o.Metric.Value)
+	if len(rawValue) == 0 {
+		return errors.New("metric.value must be present; use null when no scalar value is available")
 	}
+	if !json.Valid(rawValue) || !isScalarJSON(rawValue) {
+		return errors.New("metric.value must be a JSON scalar (number, string, boolean or null)")
+	}
+	hasValue := !bytes.Equal(rawValue, []byte("null"))
 	if (o.Metric.Availability == AvailabilityAvailable || o.Metric.Availability == AvailabilityPartial) && !hasValue {
-		return errors.New("metric.value is required when availability is available or partial")
+		return errors.New("metric.value must not be null when availability is available or partial")
 	}
+
 	if o.ObservedAt.IsZero() || o.CollectedAt.IsZero() {
 		return errors.New("observedAt and collectedAt are required")
 	}
@@ -200,10 +235,38 @@ func (o Observation) Validate() error {
 			return errors.New("window.end must not precede window.start")
 		}
 	}
+	if len(o.Limitations) > 32 {
+		return errors.New("limitations must not contain more than 32 items")
+	}
 	for i, limitation := range o.Limitations {
 		if !required(limitation) {
 			return fmt.Errorf("limitations[%d] must not be blank", i)
 		}
+	}
+	return nil
+}
+
+func isScalarJSON(raw []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return false
+	}
+	switch value.(type) {
+	case nil, bool, string, json.Number:
+		return true
+	default:
+		return false
+	}
+}
+
+func requireLength(field, value string, max int) error {
+	if !required(value) {
+		return fmt.Errorf("%s is required", field)
+	}
+	if len(value) > max {
+		return fmt.Errorf("%s exceeds %d characters", field, max)
 	}
 	return nil
 }
