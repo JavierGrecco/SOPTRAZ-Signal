@@ -492,4 +492,3 @@ func cloneTime(value *time.Time) *time.Time {
 	copy := value.UTC()
 	return &copy
 }
-
