@@ -1,0 +1,87 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestImportPCCheckCommandEmitsFilteredObservations(t *testing.T) {
+	report := `{
+		"schema_version":"1.4.0",
+		"generated_at":"2026-12-18T10:00:00Z",
+		"status":"attention",
+		"host":{"os":"windows","platform":"Windows","architecture":"amd64"},
+		"memory":{"available":true,"used_percent":75},
+		"processes":{"total":10,"inspected":10,"returned":10},
+		"services":{"inspected":5,"returned":1},
+		"collections":{"system":"ok","processes":"ok","services":"ok","device_errors":"unsupported","event_logs":"unsupported"},
+		"findings":[{"severity":"warning"}],
+		"mutations_applied":false,
+		"active_network_tests":false
+	}`
+	path := filepath.Join(t.TempDir(), "pc-check.json")
+	if err := os.WriteFile(path, []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"import-pc-check", path, "device-01"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("run() = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"diagnostic.status"`) {
+		t.Fatalf("expected JSON observations, got %s", stdout.String())
+	}
+	if strings.Contains(stdout.String(), "attention") && strings.Contains(stdout.String(), "host") {
+		t.Fatalf("unexpected raw report fields leaked: %s", stdout.String())
+	}
+}
+
+func TestImportPCCheckCommandRejectsBadArguments(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"import-pc-check"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run() = %d, want 2", code)
+	}
+}
+
+func TestValidateObservationCommandReadsStdin(t *testing.T) {
+	payload := `{
+		"schemaVersion":"signal.observation.v1",
+		"id":"obs-cli-test",
+		"asset":{"deviceId":"device-01","platform":"windows","architecture":"amd64"},
+		"producer":{"product":"soptraz","component":"test","version":"1","adapterId":"test","adapterVersion":"1","collectorFamily":"test","measurementPath":"stdin","independenceGroup":"unknown"},
+		"metric":{"name":"test.metric","value":1,"unit":"count","scope":"host","availability":"available"},
+		"observedAt":"2026-12-18T10:00:00Z",
+		"collectedAt":"2026-12-18T10:00:01Z",
+		"sampleCount":1,
+		"coverage":"complete"
+	}`
+	oldStdin := os.Stdin
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write.WriteString(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := write.Close(); err != nil {
+		t.Fatal(err)
+	}
+	os.Stdin = read
+	defer func() {
+		os.Stdin = oldStdin
+		_ = read.Close()
+	}()
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"validate-observation", "-"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("run() = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "obs-cli-test") {
+		t.Fatalf("unexpected stdout: %s", stdout.String())
+	}
+}

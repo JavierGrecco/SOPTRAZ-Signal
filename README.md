@@ -61,7 +61,8 @@ The repository currently provides:
 
 - a versioned scalar Observation contract and strict Go validator;
 - JSON Schemas for observations, findings, node batches and fleet summaries;
-- a PhoneBox loopback client that checks the agent version (initially 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
+- a PhoneBox loopback client that checks the agent version (initial source-inspected pin: 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
+- a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
 The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal initially imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. A future streaming adapter must reuse a stable SOPTRAZ export contract rather than reimplement its collectors.
@@ -75,6 +76,7 @@ go test ./...
 go vet ./...
 go run ./cmd/signal version
 go run ./cmd/signal validate-observation examples/observation.phonebox.json
+go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
 ```
 
 ## Project principles
