@@ -185,6 +185,7 @@ func (s *FileCredentialStore) load() error {
 	if len(state.Credentials) > MaxRelayDevices {
 		return fmt.Errorf("credential store exceeds %d devices", MaxRelayDevices)
 	}
+	seenHashes := make(map[string]string, len(state.Credentials))
 	for index, record := range state.Credentials {
 		if err := requireBatchField(fmt.Sprintf("credentials[%d].deviceId", index), record.DeviceID, 128); err != nil {
 			return err
@@ -192,9 +193,14 @@ func (s *FileCredentialStore) load() error {
 		if len(record.TokenHash) != sha256.Size*2 {
 			return fmt.Errorf("credentials[%d].tokenHash has an invalid length", index)
 		}
-		if _, err := hex.DecodeString(record.TokenHash); err != nil {
-			return fmt.Errorf("credentials[%d].tokenHash is not hexadecimal", index)
+		decodedHash, err := hex.DecodeString(record.TokenHash)
+		if err != nil || hex.EncodeToString(decodedHash) != record.TokenHash {
+			return fmt.Errorf("credentials[%d].tokenHash is not canonical lowercase hexadecimal", index)
 		}
+		if previousDevice, exists := seenHashes[record.TokenHash]; exists {
+			return fmt.Errorf("credentials for %q and %q share the same token verifier", previousDevice, record.DeviceID)
+		}
+		seenHashes[record.TokenHash] = record.DeviceID
 		if record.Generation == 0 || record.IssuedAt.IsZero() {
 			return fmt.Errorf("credentials[%d] has an invalid generation or issuedAt", index)
 		}
