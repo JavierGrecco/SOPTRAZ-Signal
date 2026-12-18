@@ -24,12 +24,16 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
 
-      - name: Format
+      - name: Check formatting
+        shell: bash
         run: |
-          gofmt -w ./cmd ./internal
-          git diff --exit-code
+          files="$(gofmt -l ./cmd ./internal)"
+          if [[ -n "$files" ]]; then
+            echo "Go files need gofmt:"
+            echo "$files"
+            exit 1
+          fi
 
       - name: Test
         run: go test ./...

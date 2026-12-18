@@ -9,23 +9,23 @@ import (
 func validObservation() Observation {
 	return Observation{
 		SchemaVersion: ObservationSchemaV1,
-		ID: "obs-test-1",
-		Asset: AssetRef{DeviceID: "device-test", Platform: "windows", Architecture: "amd64"},
+		ID:            "obs-test-1",
+		Asset:         AssetRef{DeviceID: "device-test", Platform: "windows", Architecture: "amd64"},
 		Producer: ProducerRef{
 			Product: ProductPhoneBox, Component: "agent", Version: "unknown",
 			AdapterID: "phonebox-local-state", AdapterVersion: "0.1.0",
-			CollectorFamily: "phonebox.system-monitor",
-			MeasurementPath: "GET /api/state -> pc (loopback)",
+			CollectorFamily:   "phonebox.system-monitor",
+			MeasurementPath:   "GET /api/state -> pc (loopback)",
 			IndependenceGroup: "phonebox.system-monitor",
 		},
 		Metric: Metric{
 			Name: "cpu.utilization", Value: []byte("34.7"), Unit: "percent",
 			Scope: ScopeHost, Availability: AvailabilityAvailable,
 		},
-		ObservedAt: time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC),
+		ObservedAt:  time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC),
 		CollectedAt: time.Date(2026, 12, 18, 10, 0, 0, 120000000, time.UTC),
 		SampleCount: 1,
-		Coverage: CoveragePartial,
+		Coverage:    CoveragePartial,
 		Limitations: []string{"test fixture; not a live measurement"},
 	}
 }

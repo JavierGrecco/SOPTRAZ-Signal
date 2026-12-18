@@ -18,10 +18,10 @@ const (
 type Product string
 
 const (
-	ProductSOPTRAZ Product = "soptraz"
+	ProductSOPTRAZ  Product = "soptraz"
 	ProductPhoneBox Product = "phonebox"
-	ProductSignal Product = "signal"
-	ProductOther Product = "other"
+	ProductSignal   Product = "signal"
+	ProductOther    Product = "other"
 )
 
 type Availability string
@@ -265,10 +265,7 @@ func requireLength(field, value string, max int) error {
 	if !required(value) {
 		return fmt.Errorf("%s is required", field)
 	}
-	if len(value) > max {
-		return fmt.Errorf("%s exceeds %d characters", field, max)
-	}
-	return nil
+	return checkMaxLength(field, value, max)
 }
 
 func checkMaxLength(field, value string, max int) error {
