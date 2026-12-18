@@ -100,7 +100,7 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	platform := flags.String("platform", currentPlatform(), "host platform (default: detected)")
 	architecture := flags.String("architecture", runtime.GOARCH, "host architecture (default: detected)")
 	port := flags.Int("port", phonebox.DefaultAgentPort, "local PhoneBox Agent port")
-	interval := flags.Duration("interval", 10*time.Second, "poll interval; minimum 5s, maximum 1h")
+	interval := flags.Duration("interval", 30*time.Second, "poll interval; minimum 20s, maximum 1h")
 	once := flags.Bool("once", false, "collect one frame and exit")
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -175,7 +175,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal version")
 	_, _ = fmt.Fprintln(w, "  signal validate-observation <file|->")
 	_, _ = fmt.Fprintln(w, "  signal import-pc-check <file|-> <device-id>")
-	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 10s] [--once]")
+	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
