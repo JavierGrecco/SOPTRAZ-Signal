@@ -32,10 +32,10 @@ var supportedAgentVersions = map[string]struct{}{
 // Client reads only the version from /api/info and the allow-listed pc subtree
 // plus the root timestamp from /api/state. It never reads PhoneBox credentials.
 type Client struct {
-	baseURL          string
+	baseURL           string
 	supportedVersions map[string]struct{}
-	httpClient       *http.Client
-	now              func() time.Time
+	httpClient        *http.Client
+	now               func() time.Time
 }
 
 type Snapshot struct {
@@ -46,13 +46,13 @@ type Snapshot struct {
 }
 
 type PCSnapshot struct {
-	CPU          *float64 `json:"cpu"`
-	CPUTemp      *float64 `json:"cpuTemp"`
-	RAMUsedGB    float64  `json:"ramUsedGb"`
-	RAMTotalGB   float64  `json:"ramTotalGb"`
-	NetDownBps   float64  `json:"netDownBps"`
-	NetUpBps     float64  `json:"netUpBps"`
-	UptimeSec    int64    `json:"uptimeSec"`
+	CPU        *float64 `json:"cpu"`
+	CPUTemp    *float64 `json:"cpuTemp"`
+	RAMUsedGB  float64  `json:"ramUsedGb"`
+	RAMTotalGB float64  `json:"ramTotalGb"`
+	NetDownBps float64  `json:"netDownBps"`
+	NetUpBps   float64  `json:"netUpBps"`
+	UptimeSec  int64    `json:"uptimeSec"`
 }
 
 type infoResponse struct {
@@ -191,18 +191,19 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 
 	type metricValue struct {
 		name      string
+		path      string
 		unit      string
 		value     any
 		available bool
 	}
 	values := []metricValue{
-		{name: "cpu.utilization", unit: "percent", value: s.PC.CPU, available: s.PC.CPU != nil},
-		{name: "cpu.temperature", unit: "celsius", value: s.PC.CPUTemp, available: s.PC.CPUTemp != nil},
-		{name: "memory.used", unit: "GB", value: s.PC.RAMUsedGB, available: s.PC.RAMTotalGB > 0},
-		{name: "memory.total", unit: "GB", value: s.PC.RAMTotalGB, available: s.PC.RAMTotalGB > 0},
-		{name: "network.download", unit: "bytes/second", value: s.PC.NetDownBps, available: true},
-		{name: "network.upload", unit: "bytes/second", value: s.PC.NetUpBps, available: true},
-		{name: "system.uptime", unit: "seconds", value: s.PC.UptimeSec, available: true},
+		{name: "cpu.utilization", path: "cpu", unit: "percent", value: s.PC.CPU, available: s.PC.CPU != nil},
+		{name: "cpu.temperature", path: "cpuTemp", unit: "celsius", value: s.PC.CPUTemp, available: s.PC.CPUTemp != nil},
+		{name: "memory.used", path: "ramUsedGb", unit: "GB", value: s.PC.RAMUsedGB, available: s.PC.RAMTotalGB > 0},
+		{name: "memory.total", path: "ramTotalGb", unit: "GB", value: s.PC.RAMTotalGB, available: s.PC.RAMTotalGB > 0},
+		{name: "network.download", path: "netDownBps", unit: "bytes/second", value: s.PC.NetDownBps, available: true},
+		{name: "network.upload", path: "netUpBps", unit: "bytes/second", value: s.PC.NetUpBps, available: true},
+		{name: "system.uptime", path: "uptimeSec", unit: "seconds", value: s.PC.UptimeSec, available: true},
 	}
 
 	observations := make([]model.Observation, 0, len(values))
@@ -237,7 +238,7 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 				AdapterID:         "phonebox-local-state",
 				AdapterVersion:    "0.1.0",
 				CollectorFamily:   "phonebox.system-monitor",
-				MeasurementPath:   "GET /api/state pc." + strings.ReplaceAll(metric.name, ".", "."),
+				MeasurementPath:   "GET /api/state pc." + metric.path,
 				IndependenceGroup: "unknown",
 			},
 			Metric: model.Metric{

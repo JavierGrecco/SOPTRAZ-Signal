@@ -8,18 +8,20 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Define the first observation contract and strict validator.
 - [x] Document SOPTRAZ and PhoneBox integration boundaries.
 - [x] Document evidence independence and privacy invariants.
+- [x] Implement a loopback-only PhoneBox client with an exact agent-version gate for 0.11.7.
 - [ ] Select and publish a project license.
 - [ ] Add a release/versioning policy and security contact.
 
 ## M1 — Single-host proof
 
-- [ ] Implement a read-only PhoneBox local-state adapter (loopback only; extract `pc` allow-list).
-- [ ] Add sanitized fixtures from supported PhoneBox Agent versions.
+- [x] Implement the initial PhoneBox local-state adapter: version check, bounded state read and seven scalar mappings.
+- [x] Add unit tests for version rejection, redirection refusal, missing timestamps and unknown CPU values.
+- [ ] Add sanitized on-disk fixtures captured from the installed PhoneBox Agent 0.11.7.
+- [ ] Wire the adapter into a local Signal Node command and configurable polling lifecycle.
 - [ ] Add explicit SOPTRAZ report import for `pc-check --json` and selected specialist reports.
 - [ ] Agree a stable SOPTRAZ export contract; do not depend on internal packages.
-- [ ] Normalize a small metric set with units, scope and availability.
 - [ ] Create deterministic comparison rules with conflict/partial/stale outcomes.
-- [ ] Implement a local Signal Node and in-memory state store.
+- [ ] Implement the local in-memory state store.
 - [ ] Push a bounded `soptraz.signal.fleet` value to a local PhoneBox Agent.
 - [ ] Build the declarative PhoneBox widget and install guide.
 - [ ] Verify privacy, size limits, failure handling and compatibility.
@@ -52,8 +54,9 @@ The proposed command `soptraz telemetry watch --interval 10s --format ndjson` is
 
 - [ ] Publish signed/tagged companion releases and checksums.
 - [ ] Publish PhoneBox plugin package and installation/uninstallation guide.
-- [ ] Add screenshots, compatibility matrix and data-flow/privacy table.
-- [ ] Request inclusion in PhoneBox's Community add-ons list.
+- [ ] Add screenshots, compatibility matrix and a precise data-flow/privacy table (Relay host, payload, frequency and opt-out).
+- [ ] State the exact PhoneBox Agent versions tested.
+- [ ] Request inclusion in PhoneBox's Community add-ons list only after an installable public release exists.
 - [ ] Add other presentation adapters only when they add real value.
 
 ## Explicit non-goals

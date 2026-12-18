@@ -18,10 +18,14 @@
 
 ## PhoneBox restrictions
 
-- The PhoneBox adapter connects to loopback only and reads `GET /api/state` locally.
-- It allow-lists and extracts the `pc` object only. It discards the rest of the state envelope and never writes it to logs, disk or the Relay.
+- The PhoneBox adapter connects to a fixed loopback address only; it cannot be configured with a remote host or proxy.
+- It reads `GET /api/info` only to obtain the agent version. Fields such as config path, log path, ADB configuration and device lists are discarded.
+- The initial exact compatibility allow-list is PhoneBox Agent `0.11.7`; untested or missing versions are refused before `/api/state` is requested.
+- It reads `GET /api/state` locally and extracts only the root timestamp and explicitly allow-listed scalar fields below `pc`.
+- The rest of the state envelope is discarded and never written to logs, disk or the Relay. This includes host name, events, rules, media, privacy, disk labels and other panel data.
+- Response bodies are capped, requests time out, redirects are refused and unknown state fields are not retained.
 - Signal does not read PhoneBox's `config.json`, phone key, webhook key, Home Assistant credentials or other secrets.
-- Signal does not use PhoneBox's remote paired-phone key. A remote Signal Node talks to Signal Relay, not to the PhoneBox LAN API.
+- The PhoneBox phone key is used by paired phones for LAN state access; Signal does not use it. The webhook key does not authorize `/api/state`.
 - The output adapter posts one bounded aggregate key to PhoneBox on loopback. It does not modify PhoneBox settings.
 
 ## Data minimization
@@ -32,7 +36,8 @@ Default exclusions:
 - account names, home directories, file paths and process command lines;
 - environment variables, document contents, browser history and secrets;
 - network payload captures and destination lists;
-- full event logs or raw diagnostic bundles.
+- full event logs or raw diagnostic bundles;
+- PhoneBox host name, disk labels, GPU model names and non-`pc` state.
 
 Use opaque random device IDs. A display alias is optional and user-controlled. Diagnostic reports are imported by explicit action and must be redacted or filtered before fleet distribution.
 

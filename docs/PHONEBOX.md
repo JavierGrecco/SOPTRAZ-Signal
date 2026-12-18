@@ -4,34 +4,62 @@
 
 SOPTRAZ Signal will not fork or vendor [PhoneBox](https://github.com/ersinkoc/phonebox).
 
-The required integration can be developed as an independent companion:
+The PhoneBox maintainer explicitly confirmed that a loopback companion reading `GET /api/state` and posting a value through the local `/api/push/{key}` API is an established add-on pattern. No PhoneBox source needs to be modified for the first integration.
 
-- Signal owns the Node/Relay and PhoneBox output adapter.
-- A small declarative PhoneBox plugin renders a pushed value.
-- PhoneBox remains an external dependency with a documented minimum supported version.
-- No PhoneBox source code is copied into this repository and no upstream files are modified by the integration.
+- Signal owns the Node/Relay and PhoneBox adapters.
+- A small declarative PhoneBox plugin renders the pushed fleet summary.
+- PhoneBox remains an external dependency with a version compatibility allow-list.
+- No PhoneBox source code is copied into this repository.
 
-A fork would create a permanent merge/release burden and is not justified while the documented local agent API and webhook API are sufficient for a read-only companion. Reconsider only if a required capability cannot be supported through an upstream API or a narrowly scoped upstream contribution.
+A fork would add ongoing upstream merge/release work without providing a required capability. Reconsider only if an actual integration requirement cannot be met through the supported local API or a narrowly scoped upstream change.
 
-## The two directions
+## What the maintainer confirmed
 
-### PhoneBox to Signal (local input)
+See [PhoneBox issue #1993 and the maintainer's answer](https://github.com/ersinkoc/phonebox/issues/1993#issuecomment-7840450007).
 
-On a computer that runs PhoneBox Agent, the optional Signal adapter reads `GET /api/state` through loopback and extracts `pc` only. The current state envelope is broader and includes fields Signal must discard.
+1. Reading `GET /api/state` on loopback and posting to `/api/push/{key}` on the local agent are acceptable companion patterns.
+2. Signal should extract only `pc` from the state frame and discard the rest.
+3. There is no stable external contract for `/api/state`; it is the panel's frame and can change.
+4. `GET /api/info` returns the agent `version`, which companions should use to reject untested versions.
+5. The push API is the stable surface for add-ons.
 
-PhoneBox allows paired phones to use `/api/state` over Wi-Fi with their phone key. The webhook key is different and does not authorize that read path. Signal must not request or store the phone key; it reads locally instead.
+The discussion issue was closed by the maintainer to keep the tracker tidy; this was a response to the design questions, not a rejection or a Community add-on approval.
 
-### Signal to PhoneBox (local output)
+## PhoneBox to Signal (local input)
 
-The Relay publishes an allow-listed fleet summary to `POST /api/push/soptraz.signal.fleet` on the PhoneBox agent running on the same host. Local senders do not need the webhook key. The PhoneBox declarative plugin declares that exact pushed key and renders it. It does not fetch data, execute code or hold secrets.
+The optional adapter connects only to `127.0.0.1` on the PhoneBox local agent port (8765 by default). It reads `GET /api/info` first and retains only the `version` field. The initial explicit allow-list contains **PhoneBox Agent 0.11.7**. If the version is missing or differs, Signal refuses to read state until that version is tested and added deliberately.
 
-Remote Nodes send only to Signal Relay with their own credentials. They never call the PhoneBox webhook endpoint directly and never receive its global webhook key.
+For a supported version, the adapter reads `GET /api/state` and retains only its root timestamp and an allow-listed subset of `pc`:
+
+- CPU utilization and temperature;
+- RAM used and total;
+- network download/upload rates;
+- system uptime.
+
+It does not retain host name, disk labels, GPU names, event/rule/media/privacy data, paths, ADB details or other state fields. The schema preserves unavailable CPU readings as `unknown`, not zero.
+
+The PhoneBox phone key and webhook key are not used. A paired phone uses its own PhoneBox key for LAN state access; Signal instead reads the local agent on the same host. The webhook key is not a read credential for `/api/state`.
+
+## Signal to PhoneBox (local output)
+
+The Relay publishes an allow-listed fleet summary to `POST /api/push/soptraz.signal.fleet` on a PhoneBox agent running on the same host. Local senders do not need the webhook key.
+
+Remote Nodes send only to Signal Relay with their own per-node credentials. They never call PhoneBox's webhook endpoint and never receive the global PhoneBox webhook key.
 
 ## Why the PhoneBox plugin is not the companion
 
-The current declarative plugin design is intentionally restricted: no `exec`, sidecars, HTTP/network requests or secrets. That is a good boundary. Signal's Node/Relay performs I/O and processing; the PhoneBox plugin is a presentation-only surface.
+The current declarative plugin design is intentionally restricted: no `exec`, sidecars, HTTP/network requests or secrets. That is the right boundary. Signal's Node/Relay performs I/O and processing; the plugin is a read-only renderer with one exact pushed key:
 
-Planned tree once the bridge is implemented:
+```json
+{
+  "reads": {
+    "state": [],
+    "push": ["soptraz.signal.fleet"]
+  }
+}
+```
+
+Planned tree:
 
 ```text
 integrations/phonebox/
@@ -45,20 +73,20 @@ integrations/phonebox/
 └── README.md
 ```
 
-## How our work will be visible in PhoneBox
+## How our work becomes visible in PhoneBox
 
-PhoneBox's README has a **Community add-ons** section for independently maintained integrations. Its policy says add-ons are written and maintained by their authors; PhoneBox does not review or ship them.
+PhoneBox's README has a **Community add-ons** section. Add-ons are written and maintained by their authors; PhoneBox does not review or ship them.
 
-The responsible path is:
+The maintainer has specified the prerequisites for a future listing:
 
-1. Build the companion in this repository and publish a tagged release.
-2. Provide a reproducible install, supported PhoneBox version, screenshots, privacy disclosure, and exact network/data-flow documentation.
-3. Test the plugin and companion against the declared compatibility matrix.
-4. Open a focused upstream issue asking the PhoneBox maintainer to review the proposed Community add-on entry.
-5. If invited or accepted, contribute the small README listing change. The add-on remains maintained here.
+1. Publish a public, installable companion release.
+2. Document exactly what the add-on reads, stores and sends.
+3. In the README's "What it sends outside the PC" column, identify the Signal Relay host, the precise data sent, the frequency and how to turn it off.
+4. State the PhoneBox Agent versions actually tested.
+5. Include a reproducible installation/uninstallation path and screenshots.
 
-We should not ask PhoneBox to list a placeholder that does not yet run. The upstream issue is a design discussion, not a claim that the add-on is complete.
+We should not submit a placeholder listing. Once those prerequisites are met, we will open a focused upstream PR changing only the Community add-ons table. Signal remains the maintained project; PhoneBox does not need to ship or review its code.
 
 ## When an upstream change would be justified
 
-If PhoneBox changes the local state shape or a stable machine-readable read interface is needed, first ask for a documented read-only export/extension surface. Prefer a narrow upstream API or reader contribution over a fork. The companion must fail closed on an unsupported version instead of parsing private implementation details indefinitely.
+If the compatibility adapter becomes too fragile or a narrow versioned `pc` export is genuinely needed, open an upstream issue with the exact fields consumed and why. The maintainer invited that approach. Prefer a small documented read-only export interface over a fork.

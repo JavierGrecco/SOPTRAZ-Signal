@@ -11,7 +11,7 @@ The current `main` branch exposes one-shot commands such as:
 - `battery-report`, `thermal-report`, `device-errors-report`, `event-log-report`;
 - specialized storage and network diagnostics.
 
-These are diagnostic snapshots, not a continuous telemetry stream. Signal's first SOPTRAZ adapter is therefore a bounded import path for an exported JSON report. It will preserve the source report ID/version and will not launch heavy diagnostics on a short polling loop.
+These are diagnostic snapshots, not a continuous telemetry stream. Signal's first SOPTRAZ adapter imports an explicitly exported JSON report. It preserves source report identity/version and does not launch heavyweight diagnostics on a short polling loop.
 
 ### Future live feed
 
@@ -21,39 +21,57 @@ A future SOPTRAZ output contract may expose read-only samples, for example:
 soptraz telemetry watch --interval 10s --format ndjson
 ```
 
-This is a **proposed interface, not an existing command**. Its implementation belongs in SOPTRAZ Field, reusing the Field collectors and their coverage semantics. Signal should consume its NDJSON contract and must not duplicate the platform-specific collection logic.
+This is a **proposed interface, not an existing command**. Its implementation belongs in SOPTRAZ Field, reusing Field collectors and platform coverage semantics. Signal consumes that public NDJSON contract; it must not duplicate platform-specific collection logic.
 
-SOPTRAZ issue [#146 — guided baseline and before/after performance comparison](https://github.com/JavierGrecco/SOPTRAZ/issues/146) is related. Before building on any proposed activity modules, verify that they are actually present in the target release/branch and agree a stable external contract with the SOPTRAZ maintainers.
+SOPTRAZ issue [#146 — guided baseline and before/after performance comparison](https://github.com/JavierGrecco/SOPTRAZ/issues/146) is related. The issue body describes activity modules that were not present in the reviewed `main` tree. Signal therefore depends only on published CLI/schema contracts and not on those internal module names. The separate telemetry export request is [SOPTRAZ #149](https://github.com/JavierGrecco/SOPTRAZ/issues/149).
 
 ### Compatibility policy
 
 - No import of SOPTRAZ internal Go packages from Signal.
 - Exchange data only through versioned public JSON contracts or explicit CLI output.
-- Pin supported schema versions and keep fixtures from real, sanitized reports.
-- Unknown fields may be ignored only when the contract explicitly marks them optional; security-sensitive unknown fields fail closed.
+- Pin supported schema versions and keep sanitized fixtures from real reports.
+- Fail closed on unsupported schema versions and malformed/security-sensitive values.
 - Preserve partial, unsupported, blocked and unknown source statuses.
 
 ## PhoneBox
 
-### Supported direction
+### Upstream guidance and compatibility
 
-PhoneBox offers two useful, distinct surfaces:
+The PhoneBox maintainer answered the integration design discussion in [PhoneBox #1993](https://github.com/ersinkoc/phonebox/issues/1993#issuecomment-7840450007):
 
-1. Its local agent state, `GET /api/state`, includes a `pc` snapshot built by `SystemMonitor.Read()`. Signal may read this from the local loopback endpoint on the same computer, behind a versioned compatibility adapter.
-2. Its webhook API accepts `POST /api/push/{key}` and `POST /api/notify`. A sender on the same computer can use the local endpoint without a key; remote senders use the webhook key.
+- Reading `GET /api/state` from a companion on loopback and posting to `/api/push/{key}` on the local agent are established community add-on patterns.
+- Extracting only `pc` and dropping the rest of the state frame is the right boundary.
+- There is **no stable external contract** for `/api/state`; it is the panel's state frame and its shape can change.
+- `GET /api/info` exposes the agent version so a companion can reject versions it has not tested.
+- The push API is the stable surface for add-ons.
+- A future Community add-on listing requires an installable public release and exact disclosures of data sent, Relay host, frequency, opt-out and tested PhoneBox versions.
 
-The local-state adapter extracts only `pc`. The PhoneBox state envelope also contains other fields (host, events, rules, media, privacy, etc.); Signal must not persist or forward those fields.
+The initial adapter is therefore pinned to PhoneBox Agent **0.11.7**. It requests `/api/info` first, extracts only `version`, and refuses every version not in its explicit allow-list before requesting `/api/state`. Other `/api/info` fields (including paths and device/ADB details) are ignored. Compatibility must be re-tested before adding another version.
+
+### Local input
+
+On a computer that runs PhoneBox Agent, Signal reads the local agent at `127.0.0.1` (default port 8765; custom port may be configured). It extracts only:
+
+- root `ts` (Unix milliseconds) as the source observation timestamp;
+- `pc.cpu`, `pc.cpuTemp`;
+- `pc.ramUsedGb`, `pc.ramTotalGb`;
+- `pc.netDownBps`, `pc.netUpBps`;
+- `pc.uptimeSec`.
+
+No other state fields are retained or forwarded. The adapter applies response-size and timeout limits, disables proxy use, refuses redirects and dials only the configured loopback address. This initial mapping intentionally omits disk labels, GPU names, host name, media, rules, events and privacy state.
 
 ### Authentication boundary
 
-- PhoneBox documents `/api/state` as part of the panel state API. Its LAN allow-list includes the path for paired phones, but access over Wi-Fi uses the paired phone key. The webhook key does **not** authorize `/api/state`.
-- Signal does not receive or store a PhoneBox phone key. It reads the local agent through loopback on the same host.
-- A remote Signal Node authenticates only to Signal Relay with its own per-node credential.
-- The Relay sends the aggregate to PhoneBox through loopback on the Relay host. It does not distribute the PhoneBox webhook key.
+- `/api/state` is available to paired phones over LAN only with the PhoneBox phone key. The webhook key does **not** authorize that read.
+- Signal does not request, read or store the PhoneBox phone key, webhook key or `config.json`.
+- A Signal Node reads its co-located agent through loopback, not through the remote PhoneBox LAN API.
+- Remote Signal Nodes authenticate only to the Signal Relay using unique per-node credentials over TLS.
+- The Relay sends its aggregate to a PhoneBox agent on the same host through loopback. A local sender does not need the webhook key.
+- Remote Nodes never call PhoneBox webhooks and never receive the global PhoneBox webhook key.
 
-### Plugin boundary
+### Output and plugin boundary
 
-PhoneBox declarative plugins in the current plugin design cannot make HTTP requests, run executables or load sidecars. The Signal companion performs all collection and network I/O. The plugin is a small, read-only renderer with an exact `reads.push` declaration, initially:
+The Relay publishes a bounded fleet summary to `POST /api/push/soptraz.signal.fleet` on the PhoneBox agent running on the same host. The declarative widget declares only:
 
 ```json
 {
@@ -64,18 +82,19 @@ PhoneBox declarative plugins in the current plugin design cannot make HTTP reque
 }
 ```
 
-The plugin must never receive node credentials, PhoneBox keys, diagnostic raw reports, process arguments, paths or environment variables.
+PhoneBox declarative plugins cannot make HTTP requests, run executables or load sidecars. Signal performs all collection and network I/O; the widget is a presentation-only surface and receives no credentials or raw diagnostic bundles.
 
-### Compatibility and tests
+### Compatibility tests
 
-Before each supported release:
+Before supporting any new PhoneBox Agent version:
 
-- verify local loopback binding and `/api/state` response shape;
-- verify `pc` field names, units, nullability and timestamp semantics;
-- test that only allow-listed `pc` fields enter Signal;
-- test that a webhook key is never used as a read credential;
-- verify push size, key syntax and widget rendering against the declared PhoneBox minimum version.
+- pin the exact `/api/info.version` value;
+- capture sanitized `/api/state` fixtures from that exact version;
+- verify timestamp, metric field names, nullability and units;
+- verify only allow-listed `pc` fields become Signal observations;
+- test unsupported versions, malformed/oversized responses and redirects;
+- verify push payload size and plugin rendering against the minimum supported PhoneBox release.
 
 ## Source overlap
 
-PhoneBox and SOPTRAZ may read the same operating-system counters through different code paths. Signal must map the underlying measurement path before assigning independent evidence groups. If it cannot determine the measurement substrate, it uses `independenceGroup: "unknown"` and does not claim independent corroboration.
+PhoneBox and SOPTRAZ may read the same operating-system counters through different code paths. The PhoneBox adapter currently sets `independenceGroup: "unknown"`. Different product names do not constitute independent evidence. Signal must map the underlying measurement path before a finding may claim corroboration.

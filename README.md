@@ -2,9 +2,9 @@
 
 **Telemetry, evidence correlation and integration for technical operations.**
 
-SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It will normalize observations from SOPTRAZ Field and supported local PhoneBox agents, correlate them with explicit provenance, and publish concise findings to dashboards such as PhoneBox.
+SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** architecture and contract bootstrap. The repository is being initialized. No production collector, relay, PhoneBox plugin, or live SOPTRAZ telemetry stream is claimed as available yet.
+> **Project status:** early implementation. The first observation contract, strict validator and a loopback-only PhoneBox 0.11.7 adapter are in the repository. A production Node/Relay service, SOPTRAZ continuous telemetry stream and declarative PhoneBox plugin are not yet available.
 
 ## Why Signal exists
 
@@ -46,9 +46,10 @@ Each computer
 
 Important boundaries:
 
-- PhoneBox `GET /api/state` is read locally on the same computer by an optional adapter. It is not treated as a remote fleet API. Signal allow-lists the `pc` portion only and discards the rest of the response.
-- Remote Signal Nodes authenticate to the Signal Relay with individual device credentials over TLS. They never receive the PhoneBox webhook key.
-- The Relay sends the aggregate to the PhoneBox agent on loopback. PhoneBox's webhook key is not needed for a local sender.
+- PhoneBox `GET /api/state` is read locally on the same computer by an optional adapter. It is a panel state contract, not a stable external schema. Signal checks `GET /api/info` and refuses untested versions; the current allow-list is exactly `0.11.7`.
+- The local adapter extracts only the `pc` fields it explicitly supports and the root observation timestamp. It drops every other state and info field.
+- Remote Signal Nodes authenticate to the Signal Relay with individual device credentials over TLS. They never receive PhoneBox's phone key or webhook key.
+- The Relay sends the aggregate to the PhoneBox agent on loopback. The webhook key is not needed for a local sender.
 - PhoneBox declarative plugins have no network access or sidecar execution. Signal performs I/O; the plugin only renders a declared pushed value.
 - A PhoneBox-derived metric and a SOPTRAZ-derived metric are not automatically independent evidence. Correlation rules must account for shared underlying OS APIs and collector families.
 
@@ -56,15 +57,14 @@ See [Architecture](docs/ARCHITECTURE.md), [Integrations](docs/INTEGRATIONS.md), 
 
 ## Current implementation
 
-The first commit establishes the data contract and a strict observation validator. It does **not** yet implement:
+The repository currently provides:
 
-- continuous telemetry collection in SOPTRAZ Field;
-- a supported PhoneBox telemetry export API;
-- Signal Node or Relay network services;
-- cross-host history, alerting or automatic remediation;
-- a production PhoneBox widget or plugin package.
+- a versioned scalar Observation contract and strict Go validator;
+- JSON Schemas for observations, findings, node batches and fleet summaries;
+- a PhoneBox loopback client that checks the agent version (initially 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
+- tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
-The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal will initially import bounded diagnostic snapshots; it will not run a full diagnostic every few seconds. A future streaming adapter should reuse a stable SOPTRAZ export contract rather than reimplement its collectors.
+The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal initially imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. A future streaming adapter must reuse a stable SOPTRAZ export contract rather than reimplement its collectors.
 
 ## Development
 
