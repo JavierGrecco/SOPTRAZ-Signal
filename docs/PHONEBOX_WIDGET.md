@@ -40,10 +40,11 @@ The manifest requires PhoneBox 0.11.7 or later, but current compatibility is sti
 - folder install and review dialog on PhoneBox Agent 0.11.7;
 - enable, add widget, receive push, render initial snapshot and render update;
 - plugin off/removed/expired push placeholders and TTL behavior;
-- current Android and desktop panel, plus explicitly document platforms where the upstream plugin runtime is unavailable;
+- Android 10+ with a recoverable renderer and desktop/browser panel;
+- verify that iOS, older Android and Android 10 single-process mode keep plugins disabled as the upstream runtime specifies;
 - uninstallation and sanitized live fixtures.
 
-The PhoneBox plugin system documents its own platform safety checks; on devices where its sandbox or recovery checks fail, PhoneBox disables plugins rather than weakening those controls.
+PhoneBox's upstream runtime has platform-specific safety gates. Its current plugin design documents plugins as disabled on iOS; on Android, they run only where a separate renderer process can be recovered (Android 10+ with that capability), while older Android and Android 10 single-process mode keep plugins off. Desktop browser panels and the Settings preview can run plugins, but a frozen plugin may require closing or reloading that browser panel. These are upstream runtime constraints, not Signal workarounds. Verify the actual PhoneBox build and device before relying on this widget. Where the upstream self-test or recovery check fails, PhoneBox disables plugins rather than weakening those controls.
 
 ## Licensing
 
