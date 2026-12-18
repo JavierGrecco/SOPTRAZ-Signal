@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected. A networked Relay and SOPTRAZ continuous telemetry remain pending.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` Relay transport envelope and test/development replay primitive are now implemented on the Relay protocol work branch; there is still no network listener, Node sender, durable replay store or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
 
 ## Why Signal exists
 
@@ -30,30 +30,30 @@ Signal is not a replacement for either project. It must remain useful when Phone
 ```text
 Each computer
   SOPTRAZ Field reports ───────┐
-                               ├── Signal Node ──TLS + per-node credential──┐
-  PhoneBox local /api/state ───┘                                            │
-                                                                            ▼
-                                                              Signal Relay / Fleet State
-                                                                            │
-                                                     local POST /api/push/<key>
-                                                                            ▼
-                                                              PhoneBox on relay host
-                                                                            │
-                                                           declarative Signal widget
-                                                                            ▼
-                                                                    Phone / Panel
+                               ├── Signal Node ──planned TLS + per-node credential──┐
+  PhoneBox local /api/state ───┘                                                      │
+                                                                                      ▼
+                                                                    Signal Relay / Fleet State
+                                                                                      │
+                                                           local POST /api/push/<key>
+                                                                                      ▼
+                                                                    PhoneBox on relay host
+                                                                                      │
+                                                                         declarative widget
+                                                                                      ▼
+                                                                              Phone / Panel
 ```
 
 Important boundaries:
 
 - PhoneBox `GET /api/state` is read locally on the same computer by an optional adapter. It is a panel state contract, not a stable external schema; its root timestamp dates the frame, not the exact sample instant for every metric. Signal checks `GET /api/info` and refuses untested versions; the initial source-inspected pin is exactly `0.11.7`; live compatibility certification is still pending.
 - The local adapter extracts only the `pc` fields it explicitly supports and the root observation timestamp. It drops every other state and info field.
-- Remote Signal Nodes authenticate to the Signal Relay with individual device credentials over TLS. They never receive PhoneBox's phone key or webhook key.
-- The Relay sends the aggregate to the PhoneBox agent on loopback. The webhook key is not needed for a local sender.
+- Remote Signal Nodes are intended to authenticate to the Signal Relay with individual device credentials over TLS. They never receive PhoneBox's phone key or webhook key. The Node batch envelope is specified in [Relay protocol](docs/RELAY_PROTOCOL.md); the network transport is not implemented.
+- The Relay is intended to send the aggregate to the PhoneBox agent on loopback. The webhook key is not needed for a local sender.
 - PhoneBox declarative plugins have no network access or sidecar execution. Signal performs I/O; the plugin only renders a declared pushed value.
 - A PhoneBox-derived metric and a SOPTRAZ-derived metric are not automatically independent evidence. Correlation rules must account for shared underlying OS APIs and collector families.
 
-See [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [Upstream contract audit](docs/CONTRACT_AUDIT.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), [PhoneBox integration](docs/PHONEBOX.md), and the [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
+See [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [Upstream contract audit](docs/CONTRACT_AUDIT.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), [PhoneBox integration](docs/PHONEBOX.md), [Relay protocol](docs/RELAY_PROTOCOL.md), and the [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
 
 ## Current implementation
 
@@ -66,10 +66,12 @@ The repository currently provides:
 - a 20-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
 - a typed fleet-summary contract and a loopback-only PhoneBox publisher client, wired to a one-shot single-host CLI lifecycle (90-second expiry, fixed key and bounded payload);
 - a declarative PhoneBox plugin package that reads only the exact `soptraz.signal.fleet` push key, requests no PhoneBox state fields and renders pushed values as text;
+- a strict `signal.node-batch.v1` decoder with a 1 MiB request cap, 256-observation limit, exact device binding, unique observation IDs, five-minute transport freshness window and 30-second clock-skew allowance;
+- a bounded in-memory replay-ordering primitive for development/tests only; it is not persistent, not restart-safe and not the production replay boundary;
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
-The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. `publish-fleet` collects a fresh PhoneBox snapshot, imports a report supplied by the operator, builds one single-host summary and pushes it to PhoneBox on loopback. Its SOPTRAZ entry is explicitly marked as single-source diagnostic context; it does not compare memory values or claim corroboration. A future SOPTRAZ streaming adapter must reuse a stable SOPTRAZ export contract rather than reimplement its collectors. The PhoneBox 0.11.7 pin and plugin package remain source-inspected and are not live-integration-certified. See [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
+The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check --json` and specialized reports. Signal imports bounded diagnostic snapshots; it does not run a full diagnostic every few seconds. `publish-fleet` collects a fresh local PhoneBox snapshot, imports a report supplied by the operator, builds one single-host summary and pushes it to PhoneBox on loopback. Its SOPTRAZ entry is explicitly marked as single-source diagnostic context; it does not compare memory values or claim corroboration. The PhoneBox 0.11.7 pin and plugin package remain source-inspected and are not live-integration-certified. See [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
 
 ## Development
 
