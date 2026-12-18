@@ -29,7 +29,7 @@ The discussion issue was closed by the maintainer to keep the tracker tidy; this
 
 The optional adapter connects only to `127.0.0.1` on the PhoneBox local agent port (8765 by default). It reads `GET /api/info` first and retains only the `version` field. The initial explicit allow-list contains **PhoneBox Agent 0.11.7**. If the version is missing or differs, Signal refuses to read state until that version is tested and added deliberately.
 
-For a supported version, the adapter reads `GET /api/state` and retains only its root timestamp and an allow-listed subset of `pc`:
+For a supported version, the adapter reads `GET /api/state` and retains the root frame timestamp plus an allow-listed subset of `pc`. The root `ts` is generated while the response is assembled; it is not the measurement timestamp of the cached `pc` values. Signal uses its own collection time as an explicit timestamp proxy and uses `pc.runId` plus `pc.seq` to identify and suppress repeated or regressing SystemMonitor samples. It does not present repeated state frames as new measurements:
 
 - CPU utilization and temperature;
 - RAM used and total;
