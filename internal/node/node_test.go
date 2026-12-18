@@ -95,7 +95,7 @@ func TestRunnerOnceEmitsOneSelfContainedFrame(t *testing.T) {
 			testObservation("cpu.utilization", now, now),
 			testObservation("memory.used", now, now),
 		}},
-		Store: NewStore(), Interval: 10 * time.Second, Output: &output,
+		Store:  NewStore(), Interval: 10 * time.Second, Output: &output,
 	}
 
 	if err := runner.Run(context.Background(), true); err != nil {
@@ -133,7 +133,7 @@ func TestRunnerOnceReturnsCollectionError(t *testing.T) {
 func TestRunnerRejectsIntervalsBelowFiveSeconds(t *testing.T) {
 	runner := Runner{
 		Source: fixedCollector{observations: []model.Observation{}},
-		Store: NewStore(), Interval: time.Second, Output: &bytes.Buffer{},
+		Store:  NewStore(), Interval: time.Second, Output: &bytes.Buffer{},
 	}
 	if err := runner.Run(context.Background(), true); err == nil {
 		t.Fatal("expected a too-fast poll interval to be rejected")
