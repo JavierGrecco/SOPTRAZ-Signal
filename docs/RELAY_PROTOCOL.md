@@ -12,7 +12,7 @@ The planned ingress is:
 
 The request will use a per-node bearer credential in the `Authorization` header over a TLS connection. Credentials must never appear in a URL, body, log line or PhoneBox configuration. The path identity, envelope `deviceId` and every observation's `asset.deviceId` must match exactly.
 
-The HTTP endpoint and authentication middleware are not implemented. The credential registry can enroll, rotate, revoke and verify tokens locally, but no network route or administrative CLI exposes those operations yet.
+The HTTP endpoint and authentication middleware are not implemented. The credential registry can enroll, rotate, revoke and verify tokens locally, and the administrative CLI exposes those local operations. No network route or remote administration endpoint exists.
 
 ## Envelope: `signal.node-batch.v1`
 
@@ -104,7 +104,7 @@ Implemented in `internal/relay`:
 Still required before any network deployment:
 - TLS listener and certificate lifecycle;
 - TLS listener and HTTP authentication middleware that binds the verified credential device ID to the URL and batch device IDs;
-- a protected administrative enrollment/rotation/revocation workflow and one-time token handoff;
+- a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - per-node rate limits and concurrency bounds;
 - durable or restart-safe latest-state storage and offline/stale derivation;
