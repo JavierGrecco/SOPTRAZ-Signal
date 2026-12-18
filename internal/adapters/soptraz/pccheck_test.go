@@ -131,7 +131,6 @@ func TestImportPCCheckRequiresDeviceID(t *testing.T) {
 	}
 }
 
-
 func TestImportPCCheckPreservesOmittedMemoryUsedBytesAsUnknown(t *testing.T) {
 	input := strings.Replace(validPCCheck, `    "used_bytes": 12884901888,
 `, "", 1)
