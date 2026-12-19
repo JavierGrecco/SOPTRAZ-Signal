@@ -79,7 +79,7 @@ func TestImportSOPTRAZTelemetryCommandReadsNDJSON(t *testing.T) {
 	}
 
 	var stdout, stderr strings.Builder
-	code := run([]string{"import-soptraz-telemetry", "--ndjson", path, "device-cli-02", "windows", "amd64"}, &stdout, &stderr)
+	code := run([]string{"import-soptraz-telemetry", "--ndjson", path, "device-cli-02", "linux", "amd64"}, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("run() = %d, stderr = %s", code, stderr.String())
 	}
@@ -94,8 +94,8 @@ func TestImportSOPTRAZTelemetryCommandReadsNDJSON(t *testing.T) {
 		if err := observation.Validate(); err != nil {
 			t.Fatalf("invalid NDJSON observation: %v", err)
 		}
-		if observation.Asset.Platform != "windows" {
-			t.Fatalf("platform = %q, want windows", observation.Asset.Platform)
+		if observation.Asset.Platform != "linux" {
+			t.Fatalf("platform = %q, want linux", observation.Asset.Platform)
 		}
 	}
 }
