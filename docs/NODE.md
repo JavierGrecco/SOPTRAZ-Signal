@@ -6,11 +6,13 @@ This is the runnable Node path. `watch-phonebox` polls the local PhoneBox Agent 
 
 - Go 1.27.5 (native `darwin/arm64` is supported).
 - PhoneBox Agent running on the same computer, listening on loopback.
-- The explicit compatibility allow-list is exactly PhoneBox Agent 0.11.7. It has been source-inspected but not live-certified. PhoneBox Agent 0.11.8 was released on 2026-12-19 and is not yet admitted by Signal pending installed-Agent tests and sanitized fixtures.
+- The source-reviewed compatibility allow-list contains PhoneBox Agent 0.11.7 and 0.11.8. Neither has been live-certified against an installed Agent. The 0.11.8 PC fields used by Signal are unchanged from 0.11.7; its newly added optional battery field is ignored.
 - On Windows/Linux Agent 0.11.8, local requests from another OS account are refused. The Node/companion must run as the same OS user as PhoneBox Agent; do not use a separate Relay service account to read or push to the local Agent.
 - An opaque device identifier assigned by the operator.
 
 The PhoneBox adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list. This is the local collector path; the long-running per-host history companion is still planned in [issue #31](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/31). PhoneBox uses the port saved in its local settings (8765 by default); Signal does not read PhoneBox config.json. When the saved port is custom, pass the same value with `--port`.
+
+On macOS Apple silicon, Go reports `darwin/arm64`; the default platform and architecture values are detected by Signal. PhoneBox's current installer supports Apple silicon and Intel Macs. Run the companion as your normal logged-in user (not with `sudo`). On macOS, Agent 0.11.8 did not change the local-peer account check; on Windows/Linux 0.11.8, local calls must be made by the same OS user as the Agent.
 
 ## Run one frame
 
@@ -114,13 +116,17 @@ This runs both processes on the measured computer; Signal does not spawn SOPTRAZ
 
 With a PhoneBox Agent version explicitly allow-listed by Signal running on the same computer and a SOPTRAZ report generated separately, run:
 
+    go run ./cmd/signal publish-fleet --device-id workstation-01
+
+A SOPTRAZ Field report is optional. To add its diagnostic context explicitly:
+
     go run ./cmd/signal publish-fleet --device-id workstation-01 --pc-check-report ./pc-check.json
 
-Use `--pc-check-report -` to read the explicitly supplied report from stdin. Optional flags are `--port`, `--platform` and `--architecture`. The command first validates/imports the report, reads one fresh PhoneBox sample over loopback, checks that the supplied device ID, platform and architecture metadata match, builds a bounded `signal.fleet.v1` summary and publishes it to `soptraz.signal.fleet` with a 90-second TTL. A successful HTTP acknowledgement is required before the command reports success.
+When `--pc-check-report` is omitted, the command uses PhoneBox alone and publishes seven allow-listed host metrics with no diagnostic finding. When supplied, the report is validated and added as optional single-source context for the same device; Signal does not claim corroboration. Optional flags are `--port`, `--platform` and `--architecture`. In both modes the command reads one fresh PhoneBox sample over loopback, builds a bounded `signal.fleet.v1` summary and publishes it to `soptraz.signal.fleet` with a 90-second TTL. A successful HTTP acknowledgement is required before the command reports success.
 
 The match is an operator-supplied identity label plus platform/architecture consistency; it is not cryptographic proof of physical device identity. The report remains a one-shot snapshot with its own observation timestamp. The generated finding is only `diagnostic-context`, `single-source`, unknown severity and not-rated confidence. It does not compare PhoneBox and SOPTRAZ memory readings, claim corroboration or infer a cause. No SOPTRAZ diagnostic is launched by Signal.
 
-The Node can optionally forward snapshots to the TLS Relay. The optional latest-snapshot outbox from Signal PR #20 is merged into `main`; it persists one complete snapshot before sending, coalesces newer snapshots during an outage and clears only after a validated ACK. The Relay also has an opt-in PostgreSQL runtime with server-owned tenant/team/device records, transactional ingest, device self-history, one-off CLI enrollment/credential lifecycle and a one-off retention purge. This is not yet a complete operator-facing multi-tenant fleet service: there is no human/operator authentication or enforced team/fleet authorization API, two-Relay PostgreSQL concurrency is not certified, backup/restore and file-to-PostgreSQL migration drills remain outstanding, and live multi-machine deployment is not certified. File-backed Relay mode remains a single-process pilot. The PhoneBox 0.11.7 live compatibility test remains a separate release gate.
+The Node can optionally forward snapshots to the TLS Relay. The optional latest-snapshot outbox from Signal PR #20 is merged into `main`; it persists one complete snapshot before sending, coalesces newer snapshots during an outage and clears only after a validated ACK. The Relay also has an opt-in PostgreSQL runtime with server-owned tenant/team/device records, transactional ingest, device self-history, one-off CLI enrollment/credential lifecycle and a one-off retention purge. This is not yet a complete operator-facing multi-tenant fleet service: there is no human/operator authentication or enforced team/fleet authorization API, two-Relay PostgreSQL concurrency is not certified, backup/restore and file-to-PostgreSQL migration drills remain outstanding, and live multi-machine deployment is not certified. File-backed Relay mode remains a single-process pilot. Live integration tests for both allow-listed PhoneBox Agent versions (0.11.7 and 0.11.8) remain separate release gates.
 
 ## Output contract
 
