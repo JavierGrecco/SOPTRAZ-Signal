@@ -2,7 +2,7 @@
 
 Status: **implemented HTTPS ingress and optional Node sender; multi-node deployment certification remains pending**.
 
-This document defines the Node-to-Relay payload boundary. A TLS-only HTTP ingest handler, `signal relay serve` command and optional verified-HTTPS Node sender now exist on the Relay work branch; live multi-node deployment validation remains pending.
+This document defines the Node-to-Relay payload boundary. A TLS-only HTTP ingest handler, `signal relay serve` command and optional verified-HTTPS Node sender are implemented on `main`; live multi-node deployment validation remains pending.
 
 ## Request target
 
@@ -12,7 +12,7 @@ The ingress route is:
 
 The request uses a per-node bearer credential in the `Authorization` header over a verified TLS connection. Credentials must never appear in a URL, body, log line or PhoneBox configuration. The path identity, envelope `deviceId` and every observation's `asset.deviceId` must match exactly.
 
-The TLS-only HTTP route and authentication middleware are implemented on the Relay work branch. They verify the bearer token, bind its device ID to the URL path and batch envelope, apply bounded rate/concurrency/body limits, and persist the combined state before acknowledging. Credential enrollment/rotation/revocation remains local CLI only; no remote admin endpoint exists. The serving process holds the exclusive credential-store lock, so operators must stop it before local credential administration and restart it to load changes.
+The TLS-only HTTP route and authentication middleware are implemented on `main`. They verify the bearer token, bind its device ID to the URL path and batch envelope, apply bounded rate/concurrency/body limits, and persist the combined state before acknowledging. Credential enrollment/rotation/revocation remains local CLI only; no remote admin endpoint exists. The serving process holds the exclusive credential-store lock, so operators must stop it before local credential administration and restart it to load changes.
 
 ## Envelope: `signal.node-batch.v1`
 
