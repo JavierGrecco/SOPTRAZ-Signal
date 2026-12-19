@@ -90,7 +90,7 @@ The current SOPTRAZ CLI exposes one-shot diagnostic commands such as `pc-check -
 
 ## Development
 
-Requires Go 1.27.4 (aligned with the current SOPTRAZ toolchain).
+Requires Go 1.27.5 (current patched Go toolchain; native macOS ARM64 supported).
 
 Pull-request CI gates run on Linux and Windows. macOS runs weekly (Monday 07:17 UTC), on manual workflow dispatch, and on pushes to `main`, so a busy macOS runner queue does not hold up ordinary PR validation.
 
