@@ -59,6 +59,8 @@ For a publicly trusted certificate, omit `--relay-ca-bundle`. The sender checks 
 
 The Node continues to emit local NDJSON while forwarding. Collection/write errors go to stderr. A transient Relay failure is retried briefly; in continuous mode the next polling cycle tries the current snapshot again. There is no persistent offline queue or historical replay across process restarts, so samples collected while disconnected are not retained as a backlog. A one-shot `--once` run exits non-zero after a send failure, but the local NDJSON frame has already been written.
 
+For Relay-side certificate provisioning, remote listener setup, per-Node enrollment, and credential/TLS rotation, follow the [Relay deployment and rotation runbook](RELAY_DEPLOYMENT.md). The repository also includes a deterministic local two-Node TLS integration test; it does not replace validation from two physical machines.
+
 ## One-shot local fleet publish
 
 With PhoneBox Agent 0.11.7 running on the same computer and a SOPTRAZ report generated separately, run:
