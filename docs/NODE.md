@@ -82,10 +82,10 @@ signal import-soptraz-telemetry --ndjson telemetry.ndjson workstation-01 linux a
 The simplest one-shot path can pipe a fresh snapshot directly into Signal on the same computer. Add Relay flags only when that Node should transmit to the configured Relay:
 
 ```sh
-soptraz telemetry snapshot --json | signal import-soptraz-telemetry \\
-  --relay-url https://relay.example.internal:8443 \\
-  --relay-token-file ./workstation-01.credential.json \\
-  --relay-ca-bundle ./relay-ca.pem \\
+soptraz telemetry snapshot --json | signal import-soptraz-telemetry \
+  --relay-url https://relay.example.internal:8443 \
+  --relay-token-file ./workstation-01.credential.json \
+  --relay-ca-bundle ./relay-ca.pem \
   - workstation-01 linux amd64
 ```
 
