@@ -1,17 +1,20 @@
 # PostgreSQL Relay schema bootstrap
 
-This document describes the initial PostgreSQL schema foundation in SOPTRAZ-Signal. It does not mean that the PostgreSQL ingest/store adapter or historical query API has shipped yet. The current relay serve command still uses the single-process file stores.
+This document describes the initial PostgreSQL schema foundation in SOPTRAZ-Signal. It does not mean that the PostgreSQL ingest/store adapter or historical query API has shipped yet. The Relay can now be started explicitly with either the single-process file pilot or the PostgreSQL shared backend. PostgreSQL mode is an opt-in runtime path; it does not provision tenants/devices or expose history queries yet.
 
 ## Supported database connection
 
-The migration command reads SIGNAL_DATABASE_URL from the service environment. It intentionally does not accept a DSN argument, because command-line arguments can be visible in process listings.
+The migration command reads SIGNAL_MIGRATOR_DATABASE_URL from the migration environment. The running PostgreSQL Relay reads SIGNAL_DATABASE_URL from its runtime service environment. Keeping these DSNs separate lets the migration identity own schema changes while the Relay uses a least-privilege runtime role. Neither command accepts a DSN argument, because command-line arguments can be visible in process listings.
 
 For a local development database, set this protected environment variable before running:
 
-    export SIGNAL_DATABASE_URL=postgres://signal_migrator:REDACTED@localhost:5432/signal?sslmode=disable
+    export SIGNAL_MIGRATOR_DATABASE_URL=postgres://signal_migrator:REDACTED@localhost:5432/signal?sslmode=disable
     signal relay migrate-postgres
 
-For a remote database, the URL must use sslmode=verify-full; make the database CA available through the normal PostgreSQL/pgx certificate configuration. The Relay refuses remote disable, allow, prefer, or require TLS modes.
+    export SIGNAL_DATABASE_URL=postgres://signal_runtime:REDACTED@localhost:5432/signal?sslmode=disable
+    signal relay serve --storage postgres --tls-cert /etc/signal/relay.crt --tls-key /etc/signal/relay.key
+
+For a remote database, the URL must use sslmode=verify-full; make the database CA available through the normal PostgreSQL/pgx certificate configuration. Both database URLs must use sslmode=verify-full when remote; the Relay refuses remote disable, allow, prefer, or require TLS modes. Local loopback development may use sslmode=disable.
 
 Do not put the DSN or password in source control, shell history, service arguments, issue comments or logs. Supply it using a protected service environment/secret manager. Rotate the migration credential after one-off schema bootstrap where operational policy requires it.
 
@@ -29,7 +32,38 @@ Migration 0001 creates the tenant/device/credential/replay/history schema. Migra
 
 A failed statement rolls back the schema changes and version record together. The command is safe to run again after a successful migration. A database schema newer than the binary fails closed.
 
-Run migrations with a dedicated database owner/migration identity. The production Relay role must be a separate non-owner role without SUPERUSER or BYPASSRLS. Do not run the application as the migration/schema-owner role.
+Run migrations with a dedicated database owner/migration identity using SIGNAL_MIGRATOR_DATABASE_URL. The production Relay role used by SIGNAL_DATABASE_URL must be a separate non-owner role without SUPERUSER or BYPASSRLS. Do not run the application as the migration/schema-owner role.
+
+### Runtime database grants
+
+Create the runtime identity separately after applying migrations. The following is the minimum table access required by the current transactional ingest path; it does not grant administrative provisioning, history reads, retention or schema changes:
+
+```sql
+CREATE ROLE signal_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT CONNECT ON DATABASE signal TO signal_runtime;
+GRANT USAGE ON SCHEMA signal TO signal_runtime;
+
+GRANT SELECT ON signal.schema_migrations,
+                signal.node_credentials,
+                signal.devices,
+                signal.teams,
+                signal.node_replay_state,
+                signal.node_ingest_batches,
+                signal.node_latest_observations
+TO signal_runtime;
+
+GRANT INSERT ON signal.node_ingest_batches,
+                signal.node_observation_history
+TO signal_runtime;
+
+GRANT INSERT, UPDATE ON signal.node_replay_state,
+                        signal.node_latest_observations
+TO signal_runtime;
+```
+
+Set the runtime login password through a protected secret-management process (for example, an interactive `psql \\password signal_runtime` prompt). Do not place a plaintext password in a checked-in SQL file or shell history.
+
+The role intentionally has no UPDATE permission on `node_credentials`, no DELETE permission on telemetry tables, and no CREATE/ALTER/DDL permission. PostgreSQL RLS remains mandatory even when these grants are installed. Review and narrow grants again when a history read API or administration surface is added. Do not reuse this runtime role as the migration identity.
 
 ## Tenant isolation contract
 
@@ -58,4 +92,4 @@ Retention is represented by an explicit tenant policy. Historical read endpoints
 
 ## Operational gates
 
-Before production use, the PostgreSQL backend still needs its transactional credential verifier/acceptor, bounded and paginated history reads, retention enforcement, least-privilege runtime grants, two-tenant integration tests for actual ingest/read paths, concurrent multi-Relay tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
+PostgreSQL mode now uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The service uses SIGNAL_DATABASE_URL and must have the runtime grants above. The CLI does not yet create tenants, teams, devices or credentials in PostgreSQL, so these must be provisioned through a controlled administrator workflow before a Node can authenticate. The PostgreSQL PhoneBox publisher is also not enabled yet. Before production fleet use, Signal still needs tenant/team/device provisioning and credential rotation/revocation commands, bounded and paginated historical read APIs, retention enforcement, least-privilege runtime grants for the full read path, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
