@@ -168,6 +168,9 @@ func createPostgresTeamTx(ctx context.Context, tx *sql.Tx, tenantID, slug, displ
 	if err := requireBatchField("tenantId", tenantID, 64); err != nil {
 		return "", err
 	}
+	if err := requireActivePostgresTenant(ctx, tx, tenantID); err != nil {
+		return "", err
+	}
 	if err := validatePostgresAdminSlug("team slug", slug); err != nil {
 		return "", err
 	}
@@ -191,6 +194,45 @@ func createPostgresTeamTx(ctx context.Context, tx *sql.Tx, tenantID, slug, displ
 	return teamID, nil
 }
 
+func requireActivePostgresTenant(ctx context.Context, tx *sql.Tx, tenantID string) error {
+	var status string
+	err := tx.QueryRowContext(ctx,
+		"SELECT status FROM signal.tenants WHERE tenant_id = $1::uuid",
+		tenantID,
+	).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("tenant does not exist")
+	}
+	if err != nil {
+		return fmt.Errorf("read tenant status: %w", err)
+	}
+	if status != "active" {
+		return ErrTenantInactive
+	}
+	return nil
+}
+
+func requireActivePostgresTenantAndTeam(ctx context.Context, tx *sql.Tx, tenantID, teamID string) error {
+	if err := requireActivePostgresTenant(ctx, tx, tenantID); err != nil {
+		return err
+	}
+	var status string
+	err := tx.QueryRowContext(ctx,
+		"SELECT status FROM signal.teams WHERE tenant_id = $1::uuid AND team_id = $2::uuid",
+		tenantID, teamID,
+	).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("team does not belong to the tenant or does not exist")
+	}
+	if err != nil {
+		return fmt.Errorf("read team status: %w", err)
+	}
+	if status != "active" {
+		return ErrTeamInactive
+	}
+	return nil
+}
+
 func enrollPostgresDeviceTx(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -204,6 +246,9 @@ func enrollPostgresDeviceTx(
 		return "", 0, err
 	}
 	if err := requireBatchField("teamId", teamID, 64); err != nil {
+		return "", 0, err
+	}
+	if err := requireActivePostgresTenantAndTeam(ctx, tx, tenantID, teamID); err != nil {
 		return "", 0, err
 	}
 	if err := validateRelayDeviceID(deviceID); err != nil {
