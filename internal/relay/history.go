@@ -53,11 +53,6 @@ type NodeHistoryPage struct {
 // credential's own device. It is deliberately separate from tenant-wide
 // operator/admin reporting.
 type NodeHistoryQuerier interface {
-	QueryNodeHistory(string, string, NodeHistoryQuery) (NodeHistoryPage, error)
-}
-
-// NodeHistoryContextQuerier is the context-aware database implementation.
-type NodeHistoryContextQuerier interface {
 	QueryNodeHistoryContext(context.Context, string, string, NodeHistoryQuery) (NodeHistoryPage, error)
 }
 
