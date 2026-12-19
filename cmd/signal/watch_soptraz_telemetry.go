@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/adapters/soptraz"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
+	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/node"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/relay"
 )
 
@@ -27,6 +29,7 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 	relayURL := flags.String("relay-url", "", "optional verified HTTPS Relay origin; forwarding is disabled when empty")
 	relayTokenFile := flags.String("relay-token-file", "", "private raw Node token or credential-enrollment JSON file")
 	relayCABundle := flags.String("relay-ca-bundle", "", "optional PEM CA bundle for a private Relay certificate authority")
+	relayOutboxFile := flags.String("relay-outbox-file", "", "optional private local durable queue for Relay delivery across restarts")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -43,8 +46,8 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 	platform := strings.TrimSpace(flags.Arg(1))
 	architecture := strings.TrimSpace(flags.Arg(2))
 	forward := strings.TrimSpace(*relayURL) != ""
-	if !forward && (strings.TrimSpace(*relayTokenFile) != "" || strings.TrimSpace(*relayCABundle) != "") {
-		_, _ = fmt.Fprintln(stderr, "--relay-token-file and --relay-ca-bundle require --relay-url")
+	if !forward && (strings.TrimSpace(*relayTokenFile) != "" || strings.TrimSpace(*relayCABundle) != "" || strings.TrimSpace(*relayOutboxFile) != "") {
+		_, _ = fmt.Fprintln(stderr, "--relay-token-file, --relay-ca-bundle and --relay-outbox-file require --relay-url")
 		return 2
 	}
 	if forward && strings.TrimSpace(*relayTokenFile) == "" {
@@ -53,6 +56,8 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 	}
 
 	var relayClient *relay.NodeRelayClient
+	var durableSender *node.DurableOutboxSender
+	var relayOutbox *node.FileOutbox
 	if forward {
 		token, err := loadNodeRelayTokenFile(*relayTokenFile, deviceID)
 		if err != nil {
@@ -70,6 +75,15 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 			return 2
 		}
 		defer relayClient.CloseIdleConnections()
+		if strings.TrimSpace(*relayOutboxFile) != "" {
+			relayOutbox, err = node.OpenFileOutbox(*relayOutboxFile, deviceID)
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "open durable Relay outbox: %v\n", err)
+				return 2
+			}
+			defer func() { _ = relayOutbox.Close() }()
+			durableSender = &node.DurableOutboxSender{Outbox: relayOutbox, Sender: relayClient}
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), relayShutdownSignals()...)
@@ -77,6 +91,7 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 
 	encoder := json.NewEncoder(stdout)
 	var forwarded uint64
+	var deferred uint64
 	var lastSuccessfulSend time.Time
 	err := soptraz.ForEachTelemetryNDJSONSnapshot(input, deviceID, platform, architecture, func(batch []model.Observation) error {
 		if err := ctx.Err(); err != nil {
@@ -113,18 +128,40 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 		}
 		sendContext, cancel := context.WithTimeout(ctx, telemetryRelaySendTimeout)
 		defer cancel()
-		if err := relayClient.Send(sendContext, batch); err != nil {
+		if durableSender != nil {
+			if err := durableSender.Send(sendContext, batch); err != nil {
+				if errors.Is(err, node.ErrOutboxDeliveryPending) {
+					pending, countErr := relayOutbox.PendingCount()
+					if countErr != nil {
+						return fmt.Errorf("local snapshot emitted; Relay outbox status failed: %w", countErr)
+					}
+					deferred++
+					_, _ = fmt.Fprintf(stderr, "Relay delivery deferred; snapshot is durable locally: device=%s queued_batches=%d deferred_snapshots=%d\n", deviceID, pending, deferred)
+					return nil
+				}
+				return fmt.Errorf("local snapshot emitted; Relay outbox failed: %w", err)
+			}
+		} else if err := relayClient.Send(sendContext, batch); err != nil {
 			return fmt.Errorf("local snapshot emitted; Relay forwarding failed: %w", err)
 		}
 		lastSuccessfulSend = time.Now()
 		forwarded++
-		_, _ = fmt.Fprintf(stderr, "forwarded SOPTRAZ telemetry snapshot: device=%s metrics=%d total_forwarded=%d\n", deviceID, len(batch), forwarded)
+		_, _ = fmt.Fprintf(stderr, "Relay send cycle completed: device=%s metrics=%d completed_cycles=%d\n", deviceID, len(batch), forwarded)
 		return nil
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "SOPTRAZ telemetry stream stopped: %v\n", err)
 		return 1
 	}
-	_, _ = fmt.Fprintf(stderr, "SOPTRAZ telemetry stream ended: device=%s snapshots_forwarded=%d\n", deviceID, forwarded)
+	if relayOutbox != nil {
+		pending, countErr := relayOutbox.PendingCount()
+		if countErr != nil {
+			_, _ = fmt.Fprintf(stderr, "read final Relay outbox depth: %v\n", countErr)
+			return 1
+		}
+		_, _ = fmt.Fprintf(stderr, "SOPTRAZ telemetry stream ended: device=%s completed_send_cycles=%d deferred_snapshots=%d queued_batches=%d\n", deviceID, forwarded, deferred, pending)
+	} else {
+		_, _ = fmt.Fprintf(stderr, "SOPTRAZ telemetry stream ended: device=%s snapshots_forwarded=%d\n", deviceID, forwarded)
+	}
 	return 0
 }
