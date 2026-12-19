@@ -132,9 +132,11 @@ soptraz telemetry watch --interval 10s --format ndjson |
 
 Do not substitute repeated `pc-check --json` diagnostics for this telemetry exporter. The exporter is intentionally a separate read-only contract and excludes diagnostic findings and detailed process data.
 
-## 5. Optional local PhoneBox fleet output
+## 5. Legacy optional local PhoneBox latest-summary output
 
-To show the derived fleet summary in a PhoneBox Agent installed on the Relay host, enable the publisher explicitly when starting the Relay:
+This is the existing single-host/latest-summary publisher, not the primary remote-fleet history integration. The target architecture is a per-host local companion that reads and publishes under the PhoneBox Agent OS account and pulls authorized history from Signal.
+
+To show the derived latest fleet summary in a PhoneBox Agent installed on the Relay host, enable this legacy publisher explicitly when starting the Relay:
 
 ```sh
 signal relay serve \
@@ -149,11 +151,11 @@ signal relay serve \
   --phonebox-publish-interval 30s
 ```
 
-The PhoneBox output client always connects to IPv4 loopback on the Relay host. The default port is 8765; only a locally configured Agent port may be selected, and browser-blocked ports are rejected. Publication is disabled unless `--phonebox-publish` is present. The interval is bounded from 10 seconds to 1 minute (30 seconds by default), shorter than the fixed 90-second push TTL.
+The PhoneBox output client always connects to IPv4 loopback on the Relay host. The default port is 8765; only a locally configured Agent port may be selected, and browser-blocked ports are rejected. **PhoneBox Agent 0.11.8 on Windows/Linux refuses loopback clients owned by another OS account**. Therefore the Relay process must run as the same OS user as that Agent for this legacy direct-push mode to work. Do not weaken or bypass that protection; prefer the planned per-host companion for remote fleets. Publication is disabled unless `--phonebox-publish` is present. The interval is bounded from 10 seconds to 1 minute (30 seconds by default), shorter than the fixed 90-second push TTL.
 
 The Relay publishes once at startup and refreshes on each interval, even when Nodes stop sending. This lets the derived online/stale/offline status age forward without a new Node batch. Only the latest bounded `signal.fleet.v1` summary is sent to the exact `soptraz.signal.fleet` push key. The publisher does not use a webhook key, add a Node-facing endpoint or send fleet state to a remote PhoneBox.
 
-A failed PhoneBox request is logged to stderr and retried at the next interval using the latest Relay snapshot; there is no queue of historical summaries. Keep the PhoneBox Agent on the Relay host and ensure the widget is installed separately. Agent 0.11.7 live compatibility remains unverified; a successful HTTP push in a local test is not an end-to-end PhoneBox/widget certification.
+A failed PhoneBox request is logged to stderr and retried at the next interval using the latest Relay snapshot; there is no queue of historical summaries. Keep the PhoneBox Agent on the Relay host and ensure the widget is installed separately. Agent 0.11.7 live compatibility remains unverified; PhoneBox 0.11.8 has not been validated by Signal. A successful HTTP push in a local test is not an end-to-end PhoneBox/widget certification.
 
 The summary joins the local credential registry with the latest Relay state. Every active enrolled device is included: a device that has never delivered a Node batch appears as `unknown`, with `lastSeen: null` and empty metric/finding arrays. Revoked credential records remain as administrative tombstones but are excluded from the current fleet summary. Inventory is read-only and is not persisted into the observation-state file.
 
@@ -242,5 +244,5 @@ The Node trust bundle is additive to system roots. Keep private CA keys under th
 - The optional Node outbox retains only the latest complete snapshot per device on local disk; it is bounded, single-process and at-least-once, not a time-series/history queue. It is in draft PR #20 and is not yet present in `main` or released binaries. Gaps can still occur before the next sample and without the outbox; older pending samples are intentionally coalesced. See [Durable Node outbox](NODE_OUTBOX.md).
 - A Relay restart reloads the file-backed state and credentials, but an interrupted or unclean shutdown may require lock-file inspection.
 - There is no remote enrollment, rotation or revocation endpoint, no remote command API and no automatic SOPTRAZ diagnostic execution.
-- PhoneBox Agent 0.11.7 live compatibility and two-physical-Node validation remain separate release gates.
+- PhoneBox Agent 0.11.7 live compatibility, Agent 0.11.8 local-peer compatibility, same-user service execution and two-physical-Node validation remain separate release gates.
 - Complete a security review and move to a reviewed transactional multi-instance store before production or high-availability deployment.
