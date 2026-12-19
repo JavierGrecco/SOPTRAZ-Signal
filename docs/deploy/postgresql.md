@@ -1,6 +1,6 @@
-# PostgreSQL Relay schema bootstrap
+# PostgreSQL Relay: runtime, history and retention
 
-This document describes the initial PostgreSQL schema foundation in SOPTRAZ-Signal. It does not mean that the PostgreSQL ingest/store adapter or historical query API has shipped yet. The Relay can now be started explicitly with either the single-process file pilot or the PostgreSQL shared backend. PostgreSQL mode is an opt-in runtime path; it does not provision tenants/devices or expose history queries yet.
+This guide covers PostgreSQL schema management, transactional Node ingest, device-scoped history reads, and physical history retention in SOPTRAZ-Signal. PostgreSQL remains an opt-in shared runtime. Tenant/team/device provisioning and credential lifecycle are one-off CLI operations; the self-history API is bounded to the credential-owning device; and physical retention is run through a separate one-off maintenance identity. This is an implementation and operations guide, not a production-readiness certification. File-backed mode remains a single-process pilot.
 
 ## Supported database connection
 
@@ -28,7 +28,7 @@ signal relay migrate-postgres:
 4. applies every pending numbered migration in order in one transaction;
 5. records each applied version in that same transaction.
 
-Migration 0001 creates the tenant/device/credential/replay/history schema. Migration 0002 adds the credential-hash-only lookup policy required to identify a tenant from a Node bearer token without trusting tenant data in the request. Do not edit released migration files; ship later changes as a new numbered migration.
+Migration 0001 creates the tenant/device/credential/replay/history schema. Migration 0002 adds the credential-hash-only lookup policy required to identify a tenant from a Node bearer token without trusting tenant data in the request. Migration 0003 adds a restrictive SELECT policy that requires both the trusted tenant and device context before a runtime Node can read observation history. Do not edit released migration files; ship later changes as a new numbered migration.
 
 A failed statement rolls back the schema changes and version record together. The command is safe to run again after a successful migration. A database schema newer than the binary fails closed.
 
@@ -36,7 +36,7 @@ Run migrations with a dedicated database owner/migration identity using SIGNAL_M
 
 ### Runtime database grants
 
-Create the runtime identity separately after applying migrations. The following is the minimum table access required by the current transactional ingest path; it does not grant administrative provisioning, history reads, retention or schema changes:
+Create the runtime identity separately after applying migrations. The following is the minimum table access required by transactional ingest and device self-history reads; it does not grant administrative provisioning, physical retention or schema changes:
 
 ```sql
 CREATE ROLE signal_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
@@ -47,9 +47,11 @@ GRANT SELECT ON signal.schema_migrations,
                 signal.node_credentials,
                 signal.devices,
                 signal.teams,
+                signal.tenant_data_policies,
                 signal.node_replay_state,
                 signal.node_ingest_batches,
-                signal.node_latest_observations
+                signal.node_latest_observations,
+                signal.node_observation_history
 TO signal_runtime;
 
 GRANT INSERT ON signal.node_ingest_batches,
@@ -63,7 +65,7 @@ TO signal_runtime;
 
 Set the runtime login password through a protected secret-management process (for example, an interactive `psql \\password signal_runtime` prompt). Do not place a plaintext password in a checked-in SQL file or shell history.
 
-The role intentionally has no UPDATE permission on `node_credentials`, no DELETE permission on telemetry tables, and no CREATE/ALTER/DDL permission. PostgreSQL RLS remains mandatory even when these grants are installed. Review and narrow grants again when a history read API is added. Do not reuse this runtime role as the migration identity.
+The role intentionally has no UPDATE permission on `node_credentials`, no DELETE permission on telemetry tables, and no CREATE/ALTER/DDL permission. PostgreSQL RLS remains mandatory even when these grants are installed. The history SELECT grant is paired with migration 0003's restrictive device-scoped policy; the query layer also binds the device from the credential and always filters by it. Review and narrow grants again as new read surfaces are added. Do not reuse this runtime role as the migration identity.
 
 ### One-off administration identity
 
@@ -98,6 +100,38 @@ signal relay admin device enroll --tenant-id <tenant-uuid> --team-id <team-uuid>
 
 The enrollment response prints the bearer credential once; place it in the Node's protected token file/secret manager. Do not paste it into issues, chat, shell history or logs. To replace or invalidate a device token, use `signal relay admin credential rotate` or `revoke`. Use `list` to inspect generation and revocation metadata; it never returns token material. The old file-store `signal relay credential` commands remain separate and are not used by PostgreSQL mode.
 
+### Retention maintenance identity
+
+Physical retention uses a third, separate `SIGNAL_RETENTION_DATABASE_URL`. Unlike the one-off admin identity, the retention role does **not** have `BYPASSRLS`; it sets a tenant scope, enumerates that tenant's devices, then binds `signal.device_id` for each bounded purge transaction. The restrictive history SELECT policy remains active.
+
+```sql
+CREATE ROLE signal_retention LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT CONNECT ON DATABASE signal TO signal_retention;
+GRANT USAGE ON SCHEMA signal TO signal_retention;
+
+GRANT SELECT ON signal.schema_migrations TO signal_retention;
+GRANT SELECT ON signal.tenant_data_policies,
+                signal.devices,
+                signal.node_observation_history,
+                signal.node_ingest_batches
+TO signal_retention;
+GRANT DELETE ON signal.node_observation_history,
+                signal.node_ingest_batches
+TO signal_retention;
+GRANT INSERT ON signal.audit_events TO signal_retention;
+```
+
+The role cannot read or alter credentials, latest state, replay position or administrative identities. It cannot change retention policies or execute DDL. Store its password in a protected scheduler secret, not a checked-in file.
+
+Run a bounded purge for each tenant from a scheduled maintenance job:
+
+```sh
+export SIGNAL_RETENTION_DATABASE_URL='postgres://signal_retention:REDACTED@localhost:5432/signal?sslmode=disable'
+signal relay retention purge --tenant-id <tenant-uuid> --batch-size 1000 --max-batches 100
+```
+
+Each transaction deletes at most `batch-size` expired observations for one device, removes an ingest-batch ledger row only after its final historical observation is gone, and records an audit event. A run is bounded to `batch-size × max-batches` observations; `morePending: true` means the scheduler should invoke another run. Latest observations and replay state are never deleted. Retention is calculated from `observed_at`, so late-arriving old samples are eligible for purge immediately.
+
 ## Tenant isolation contract
 
 Tenant-owned tables enable and force PostgreSQL Row-Level Security. Each tenant transaction must set its own tenant identity inside that transaction before accessing data:
@@ -117,12 +151,33 @@ The first schema migration separates:
 - node_latest_observations: one current value per metric identity for fast fleet views;
 - node_observation_history: append-only measurements for every accepted batch, preserving the full versioned observation and the distinct observation, collection and Relay receive timestamps;
 - node_ingest_batches: committed batch timeline, from which connectivity intervals can be derived under the configured stale/offline policy;
-- node_replay_state: current replay position, updated atomically with ingest history and latest state by the future PostgreSQL acceptor.
+- node_replay_state: current replay position, updated atomically with ingest history and latest state by the transactional PostgreSQL acceptor.
 
 Unknown/unavailable samples and late-arriving observations remain historical evidence. An older observation does not replace a newer latest value. Exact restart/shutdown/alert/configuration events are not inferred from samples; they require a versioned Node event contract.
 
-Retention is represented by an explicit tenant policy. Historical read endpoints, retention enforcement jobs, tenant-aware administrative authorization, file-to-PostgreSQL import, and CLI selection/wiring of PostgreSQL for relay serve are follow-on implementation work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
+### Device self-history API
+
+The PostgreSQL Relay exposes a first read-only history endpoint for a Node to retrieve its own measurements:
+
+```http
+GET /v1/nodes/{deviceId}/history?from=2026-12-18T00:00:00Z&to=2026-12-19T00:00:00Z&metric=cpu.utilization&limit=250
+Authorization: Bearer <that-device's Node credential>
+```
+
+- `from` is inclusive and `to` is exclusive. Both are required RFC3339 timestamps.
+- A request may span at most 31 days and must fall inside the tenant's configured history retention window; history-disabled tenants receive HTTP 403.
+- A page may contain at most 500 rows (default 250).
+- `metric` is an optional exact metric-name filter.
+- `nextCursor` is an opaque, stable keyset cursor ordered by `observed_at` and `history_id`. Pass it back with the same device and filters to retrieve the next page.
+- The route only returns the device bound to the presented Node credential. Tenant IDs are not accepted from the request. PostgreSQL enforces both tenant and device context with RLS, including a restrictive SELECT policy on history.
+- The endpoint rejects reads when tenant `history_enabled` is false and rejects a `from` timestamp older than `history_retention_days`. Ingest also stops appending batch/history rows while history is disabled, but continues updating latest state and replay position.
+- Observations include the original versioned observation envelope plus the Relay `receivedAt` timestamp. Unavailable/null samples and late observations are not dropped when history is enabled.
+- File-backed Relay mode does not have durable history and returns HTTP 501 for this route. The endpoint is currently for a Node/companion that holds that device's own credential; tenant-wide operator reporting requires a separate principal/team authorization surface and is not implied by this endpoint.
+
+This API is the read side needed by the optional PhoneBox history companion. PhoneBox itself remains outside the storage and credential boundary: the local companion will query Signal over verified TLS and push only a bounded, downsampled value to the local PhoneBox Agent.
+
+Retention is represented by an explicit finite tenant policy. The `signal relay retention purge` command performs a bounded one-off physical purge using the separate least-privilege identity described above; scheduling it for every tenant is an operator/deployment responsibility and is not an embedded Relay daemon. Tenant-wide operator history, multi-Relay concurrency tests, file-to-PostgreSQL import and broader user authorization remain follow-on work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
 
 ## Operational gates
 
-PostgreSQL mode now uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The service uses SIGNAL_DATABASE_URL and must have the runtime grants above. The one-off `signal relay admin` commands use SIGNAL_ADMIN_DATABASE_URL to create tenants, teams, enroll devices, and rotate/revoke/list credentials. The PostgreSQL PhoneBox publisher is not enabled yet. Before production fleet use, Signal still needs tenant/team/device provisioning and credential rotation/revocation commands, bounded and paginated historical read APIs, retention enforcement, least-privilege runtime grants for the full read path, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
+PostgreSQL mode uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The long-running service uses SIGNAL_DATABASE_URL and the runtime grants above. One-off `signal relay admin` commands use SIGNAL_ADMIN_DATABASE_URL to create tenants and teams, enroll devices, and rotate/revoke/list credentials. `GET /v1/nodes/{deviceId}/history` is authenticated by that device's Node bearer credential, requires explicit RFC3339 `from`/`to` values, limits each window to 31 days and each page to 500 rows, and returns a stable opaque cursor. It cannot query another device or a whole tenant. Physical purge is available through `signal relay retention purge` using SIGNAL_RETENTION_DATABASE_URL; operators must schedule bounded runs per tenant and repeat when `morePending` is true. The PostgreSQL PhoneBox historical publisher/companion is not enabled yet. Before production fleet use, Signal still needs user/operator-scoped team and fleet history, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.

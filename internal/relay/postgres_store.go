@@ -189,6 +189,11 @@ func acceptPostgresNodeBatch(ctx context.Context, tx *sql.Tx, tokenHash []byte, 
 	if err := setPostgresLocalSetting(ctx, tx, "signal.tenant_id", tenantID); err != nil {
 		return fmt.Errorf("%w: scope tenant transaction: %v", ErrRelayStatePersistence, err)
 	}
+	// Bind read access to the credential-owned device. The restrictive history
+	// RLS policy requires this server-derived setting in addition to tenant scope.
+	if err := setPostgresLocalSetting(ctx, tx, "signal.device_id", deviceID); err != nil {
+		return fmt.Errorf("%w: scope device transaction: %v", ErrRelayStatePersistence, err)
+	}
 
 	// Serialize every ingest and credential lifecycle change for this
 	// tenant/device without granting the Relay role UPDATE on credentials.
@@ -222,6 +227,22 @@ func acceptPostgresNodeBatch(ctx context.Context, tx *sql.Tx, tokenHash []byte, 
 	}
 	if deviceStatus != "active" || teamStatus != "active" {
 		return ErrInvalidNodeCredential
+	}
+
+	var historyEnabled bool
+	var retentionDays int
+	err = tx.QueryRowContext(ctx,
+		"SELECT history_enabled, history_retention_days FROM signal.tenant_data_policies WHERE tenant_id = $1::uuid",
+		tenantID,
+	).Scan(&historyEnabled, &retentionDays)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: tenant history policy is missing", ErrRelayStatePersistence)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: read tenant history policy: %v", ErrRelayStatePersistence, err)
+	}
+	if retentionDays < 1 || retentionDays > 3650 {
+		return fmt.Errorf("%w: tenant history retention is invalid", ErrRelayStatePersistence)
 	}
 
 	positions := make(map[string]replayPosition, 1)
@@ -262,16 +283,20 @@ func acceptPostgresNodeBatch(ctx context.Context, tx *sql.Tx, tokenHash []byte, 
 	}
 
 	var batchID string
-	err = tx.QueryRowContext(ctx, "INSERT INTO signal.node_ingest_batches (tenant_id, team_id, device_id, session_id, sequence_no, protocol_version, sent_at, received_at, observation_count) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9) RETURNING batch_id::text",
-		tenantID, teamID, deviceID, batch.SessionID, int64(batch.Sequence), batch.SchemaVersion, batch.SentAt.UTC(), receivedAt, len(batch.Observations)).
-		Scan(&batchID)
-	if err != nil {
-		return fmt.Errorf("%w: insert Node ingest ledger: %v", ErrRelayStatePersistence, err)
+	if historyEnabled {
+		err = tx.QueryRowContext(ctx, "INSERT INTO signal.node_ingest_batches (tenant_id, team_id, device_id, session_id, sequence_no, protocol_version, sent_at, received_at, observation_count) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9) RETURNING batch_id::text",
+			tenantID, teamID, deviceID, batch.SessionID, int64(batch.Sequence), batch.SchemaVersion, batch.SentAt.UTC(), receivedAt, len(batch.Observations)).
+			Scan(&batchID)
+		if err != nil {
+			return fmt.Errorf("%w: insert Node ingest ledger: %v", ErrRelayStatePersistence, err)
+		}
 	}
 
 	for _, observation := range batch.Observations {
-		if err := insertPostgresObservationHistory(ctx, tx, tenantID, teamID, deviceID, batchID, batch, observation, receivedAt); err != nil {
-			return fmt.Errorf("%w: insert immutable Node observation: %v", ErrRelayStatePersistence, err)
+		if historyEnabled {
+			if err := insertPostgresObservationHistory(ctx, tx, tenantID, teamID, deviceID, batchID, batch, observation, receivedAt); err != nil {
+				return fmt.Errorf("%w: insert immutable Node observation: %v", ErrRelayStatePersistence, err)
+			}
 		}
 		if err := upsertPostgresLatestObservation(ctx, tx, tenantID, teamID, deviceID, observation, receivedAt); err != nil {
 			return fmt.Errorf("%w: update latest Node observation: %v", ErrRelayStatePersistence, err)

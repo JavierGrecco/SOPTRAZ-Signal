@@ -107,7 +107,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func runRelay(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres> ...")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres|retention> ...")
 		return 2
 	}
 	switch args[0] {
@@ -119,9 +119,11 @@ func runRelay(args []string, stdout, stderr io.Writer) int {
 		return runRelayServe(args[1:], stdout, stderr)
 	case "migrate-postgres":
 		return runRelayMigratePostgres(args[1:], stdout, stderr)
+	case "retention":
+		return runRelayRetention(args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown relay command: %s\n", args[0])
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres> ...")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres|retention> ...")
 		return 2
 	}
 }
@@ -307,6 +309,89 @@ func runRelayAdmin(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return 0
+}
+
+func runRelayRetention(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 1 || args[0] != "purge" {
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay retention purge --tenant-id <uuid> [--batch-size 1000] [--max-batches 100]")
+		return 2
+	}
+	flags := flag.NewFlagSet("relay retention purge", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	tenantID := flags.String("tenant-id", "", "tenant UUID to purge using its configured history retention policy (required)")
+	batchSize := flags.Int("batch-size", relay.DefaultPostgresRetentionBatchSize, "maximum expired observations per transaction (1–5000)")
+	maxBatches := flags.Int("max-batches", relay.DefaultPostgresRetentionMaxBatches, "maximum transactions per invocation (1–1000)")
+	if err := flags.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		_, _ = fmt.Fprintln(stderr, "relay retention purge does not accept positional arguments")
+		return 2
+	}
+	if !isCanonicalTenantID(strings.TrimSpace(*tenantID)) {
+		_, _ = fmt.Fprintln(stderr, "--tenant-id must be a canonical lowercase UUID")
+		return 2
+	}
+	if *batchSize < 1 || *batchSize > relay.MaxPostgresRetentionBatchSize {
+		_, _ = fmt.Fprintf(stderr, "--batch-size must be between 1 and %d\n", relay.MaxPostgresRetentionBatchSize)
+		return 2
+	}
+	if *maxBatches < 1 || *maxBatches > relay.MaxPostgresRetentionMaxBatches {
+		_, _ = fmt.Fprintf(stderr, "--max-batches must be between 1 and %d\n", relay.MaxPostgresRetentionMaxBatches)
+		return 2
+	}
+	connectionURL := strings.TrimSpace(os.Getenv("SIGNAL_RETENTION_DATABASE_URL"))
+	if connectionURL == "" {
+		_, _ = fmt.Fprintln(stderr, "PostgreSQL retention URL is required; set SIGNAL_RETENTION_DATABASE_URL in the one-off retention environment")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), relay.DefaultPostgresRetentionTimeout)
+	defer cancel()
+	db, err := relay.OpenPostgresDatabase(ctx, connectionURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "connect to PostgreSQL retention database: %v\n", err)
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+	if err := relay.VerifyPostgresSchema(ctx, db); err != nil {
+		_, _ = fmt.Fprintf(stderr, "PostgreSQL Relay schema is not ready: %v\n", err)
+		return 1
+	}
+	store, err := relay.NewPostgresRetentionStore(db)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "configure PostgreSQL retention store: %v\n", err)
+		return 1
+	}
+	result, err := store.PurgeTenant(ctx, strings.TrimSpace(*tenantID), time.Now().UTC(), *batchSize, *maxBatches)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "purge PostgreSQL tenant history: %v\n", err)
+		return 1
+	}
+	encoder := json.NewEncoder(stdout)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(result); err != nil {
+		_, _ = fmt.Fprintf(stderr, "write PostgreSQL retention result: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func isCanonicalTenantID(value string) bool {
+	if len(value) != 36 {
+		return false
+	}
+	for index, char := range value {
+		if index == 8 || index == 13 || index == 18 || index == 23 {
+			if char != '-' {
+				return false
+			}
+			continue
+		}
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
 
 func runRelayMigratePostgres(args []string, stdout, stderr io.Writer) int {
@@ -928,6 +1013,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal relay admin credential <rotate|revoke|list> --tenant-id <uuid> [--device-id <id>]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
 	_, _ = fmt.Fprintln(w, "  signal relay migrate-postgres (uses SIGNAL_MIGRATOR_DATABASE_URL; remote URLs require sslmode=verify-full)")
+	_, _ = fmt.Fprintln(w, "  signal relay retention purge --tenant-id <uuid> [--batch-size 1000] [--max-batches 100] (uses SIGNAL_RETENTION_DATABASE_URL)")
 	_, _ = fmt.Fprintln(w, "  signal relay serve --storage file|postgres --tls-cert <pem> --tls-key <pem> [--credential-file <path> --state-file <path>] [--allow-remote] [--phonebox-publish]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")

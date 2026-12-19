@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -124,23 +125,40 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		t.Fatalf("schema version = %d, want %d", version, PostgresSchemaVersion)
 	}
 
-	// Simulate an installation already running schema v1: the new credential
-	// lookup rule must arrive as migration 0002, not by mutating migration 0001.
+	// Simulate an installation running schema v1. The credential lookup and
+	// device-scoped history read rules must arrive through migrations 0002/0003;
+	// released migration 0001 is never edited in place.
 	if _, err := db.ExecContext(ctx, "DROP POLICY credential_hash_lookup ON signal.node_credentials"); err != nil {
 		t.Fatalf("remove v2 credential policy for upgrade test: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, "DELETE FROM signal.schema_migrations WHERE version = 2"); err != nil {
+	if _, err := db.ExecContext(ctx, "DROP POLICY node_history_device_read ON signal.node_observation_history"); err != nil {
+		t.Fatalf("remove v3 history policy for upgrade test: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM signal.schema_migrations WHERE version >= 2"); err != nil {
 		t.Fatalf("rewind migration ledger to v1: %v", err)
 	}
 	if err := ApplyPostgresMigrations(ctx, db); err != nil {
 		t.Fatalf("upgrade existing PostgreSQL v1 schema to latest: %v", err)
 	}
-	var policyCount int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM pg_policies WHERE schemaname = 'signal' AND tablename = 'node_credentials' AND policyname = 'credential_hash_lookup'").Scan(&policyCount); err != nil {
+	var credentialPolicyCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM pg_policies WHERE schemaname = 'signal' AND tablename = 'node_credentials' AND policyname = 'credential_hash_lookup'").Scan(&credentialPolicyCount); err != nil {
 		t.Fatalf("verify incremental credential policy: %v", err)
 	}
-	if policyCount != 1 {
-		t.Fatalf("credential hash policy count = %d, want 1 after v1 to v2 upgrade", policyCount)
+	if credentialPolicyCount != 1 {
+		t.Fatalf("credential hash policy count = %d, want 1 after v1 to v3 upgrade", credentialPolicyCount)
+	}
+	var historyPolicyPermissive string
+	if err := db.QueryRowContext(ctx, "SELECT permissive FROM pg_policies WHERE schemaname = 'signal' AND tablename = 'node_observation_history' AND policyname = 'node_history_device_read'").Scan(&historyPolicyPermissive); err != nil {
+		t.Fatalf("verify device-scoped history policy: %v", err)
+	}
+	if historyPolicyPermissive != "RESTRICTIVE" {
+		t.Fatalf("history read RLS policy permissive=%q, want RESTRICTIVE", historyPolicyPermissive)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT MAX(version) FROM signal.schema_migrations").Scan(&version); err != nil {
+		t.Fatalf("read upgraded schema version: %v", err)
+	}
+	if version != PostgresSchemaVersion {
+		t.Fatalf("upgraded schema version=%d, want %d", version, PostgresSchemaVersion)
 	}
 
 	for _, table := range []string{"tenants", "teams", "tenant_data_policies", "devices", "node_credentials", "node_replay_state", "node_ingest_batches", "node_observation_history", "node_latest_observations", "principals", "role_assignments", "audit_events"} {
@@ -441,8 +459,258 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if historyCount != 2 || latestValue != "42" || latestAvailability != "available" || nullHistory != 1 {
 			t.Fatalf("late sample results history=%d latest=%s/%s unavailableHistory=%d; want 2, 42/available, 1", historyCount, latestValue, latestAvailability, nullHistory)
 		}
+
+		// Read history as the restricted runtime role. The transaction already
+		// has the server-derived tenant and device RLS settings from ingestion.
+		queryValues := url.Values{
+			"from":   {now.Add(-5 * time.Second).Format(time.RFC3339Nano)},
+			"to":     {now.Add(2 * time.Second).Format(time.RFC3339Nano)},
+			"metric": {"cpu.utilization"},
+			"limit":  {"1"},
+		}
+		historyQuery, err := parseNodeHistoryQuery(queryValues, "test-device-a")
+		if err != nil {
+			t.Fatalf("parse bounded history query: %v", err)
+		}
+		firstPage, err := queryPostgresNodeHistoryPage(ctx, lateTx, "test-device-a", historyQuery)
+		if err != nil {
+			t.Fatalf("query first device history page: %v", err)
+		}
+		if len(firstPage.Observations) != 1 || firstPage.NextCursor == "" {
+			t.Fatalf("first history page observations=%d nextCursor-empty=%v; want 1 and cursor", len(firstPage.Observations), firstPage.NextCursor == "")
+		}
+		var firstObservation model.Observation
+		if err := json.Unmarshal(firstPage.Observations[0].Observation, &firstObservation); err != nil {
+			t.Fatalf("decode first history observation: %v", err)
+		}
+		if firstObservation.ID != "history-cpu-1" {
+			t.Fatalf("first history observation id=%q, want history-cpu-1", firstObservation.ID)
+		}
+		queryValues.Set("cursor", firstPage.NextCursor)
+		secondQuery, err := parseNodeHistoryQuery(queryValues, "test-device-a")
+		if err != nil {
+			t.Fatalf("parse second history query: %v", err)
+		}
+		secondPage, err := queryPostgresNodeHistoryPage(ctx, lateTx, "test-device-a", secondQuery)
+		if err != nil {
+			t.Fatalf("query second device history page: %v", err)
+		}
+		if len(secondPage.Observations) != 1 || secondPage.NextCursor != "" {
+			t.Fatalf("second history page observations=%d nextCursor=%q; want 1 and no further cursor", len(secondPage.Observations), secondPage.NextCursor)
+		}
+		var secondObservation model.Observation
+		if err := json.Unmarshal(secondPage.Observations[0].Observation, &secondObservation); err != nil {
+			t.Fatalf("decode second history observation: %v", err)
+		}
+		if secondObservation.ID != "history-cpu-late" || secondObservation.Metric.Availability != model.AvailabilityUnavailable || string(secondObservation.Metric.Value) != "null" {
+			t.Fatalf("second historical observation lost late/unavailable provenance: %+v", secondObservation)
+		}
+
 		if err := lateTx.Commit(); err != nil {
 			t.Fatalf("commit late observation transaction: %v", err)
+		}
+
+		wrongDeviceTx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin wrong-device RLS assertion: %v", err)
+		}
+		if _, err := wrongDeviceTx.ExecContext(ctx, "SELECT set_config('signal.tenant_id', $1, true), set_config('signal.device_id', $2, true)", tenantA, "test-device-a-other"); err != nil {
+			_ = wrongDeviceTx.Rollback()
+			t.Fatalf("set non-matching device RLS context: %v", err)
+		}
+		wrongDevicePage, err := queryPostgresNodeHistoryPage(ctx, wrongDeviceTx, "test-device-a", historyQuery)
+		if err != nil {
+			_ = wrongDeviceTx.Rollback()
+			t.Fatalf("query history with mismatched RLS device: %v", err)
+		}
+		if len(wrongDevicePage.Observations) != 0 {
+			_ = wrongDeviceTx.Rollback()
+			t.Fatalf("device-scoped history RLS exposed %d observations to another device context", len(wrongDevicePage.Observations))
+		}
+		if err := wrongDeviceTx.Commit(); err != nil {
+			t.Fatalf("commit wrong-device RLS assertion: %v", err)
+		}
+	})
+
+	t.Run("Node history read enforces tenant enabled and retention policy", func(t *testing.T) {
+		store, err := NewPostgresRelayStore(db)
+		if err != nil {
+			t.Fatalf("create PostgreSQL history store: %v", err)
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		query := NodeHistoryQuery{From: now.Add(-5 * time.Second), To: now.Add(5 * time.Second), Limit: 10}
+		page, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", query)
+		if err != nil {
+			t.Fatalf("query tenant-enabled device history: %v", err)
+		}
+		if len(page.Observations) != 2 {
+			t.Fatalf("history observations=%d, want 2", len(page.Observations))
+		}
+
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = FALSE WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("disable tenant history policy for test: %v", err)
+		}
+		disabledBatch := postgresTestNodeBatch("test-device-a", 3, now, now.Add(-time.Second), now.Add(-500*time.Millisecond), "75", model.AvailabilityAvailable, "history-cpu-disabled")
+		if err := store.AcceptAuthenticated(ctx, tokenA, "test-device-a", disabledBatch, now); err != nil {
+			t.Fatalf("ingest latest state while history is disabled: %v", err)
+		}
+		var retainedHistory, retainedBatches int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_observation_history WHERE device_id = 'test-device-a'").Scan(&retainedHistory); err != nil {
+			t.Fatalf("count history while disabled: %v", err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_ingest_batches WHERE device_id = 'test-device-a'").Scan(&retainedBatches); err != nil {
+			t.Fatalf("count batch ledger while disabled: %v", err)
+		}
+		var latestDisabledValue string
+		if err := db.QueryRowContext(ctx, "SELECT value_json::text FROM signal.node_latest_observations WHERE device_id = 'test-device-a' AND metric_name = 'cpu.utilization'").Scan(&latestDisabledValue); err != nil {
+			t.Fatalf("read latest state while history is disabled: %v", err)
+		}
+		if retainedHistory != 2 || retainedBatches != 2 || latestDisabledValue != "75" {
+			t.Fatalf("history-disabled ingest left history=%d batches=%d latest=%s; want 2, 2, 75", retainedHistory, retainedBatches, latestDisabledValue)
+		}
+		t.Cleanup(func() {
+			_, _ = db.ExecContext(context.Background(), "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 1 WHERE tenant_id = $1::uuid", tenantA)
+		})
+		if _, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", query); !errors.Is(err, ErrNodeHistoryDisabled) {
+			t.Fatalf("disabled history query error=%v, want ErrNodeHistoryDisabled", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 1 WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("set one-day tenant history retention: %v", err)
+		}
+		outsideRetention := NodeHistoryQuery{
+			From: now.Add(-48 * time.Hour), To: now.Add(-47 * time.Hour), Limit: 10,
+		}
+		if _, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", outsideRetention); !errors.Is(err, ErrNodeHistoryOutsideRetention) {
+			t.Fatalf("outside-retention query error=%v, want ErrNodeHistoryOutsideRetention", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 1 WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("set one-day retention for physical purge test: %v", err)
+		}
+		oldObservationBatches := []NodeBatch{
+			postgresTestNodeBatch("test-device-a", 4, now.Add(time.Second), now.Add(-48*time.Hour), now.Add(-47*time.Hour), "30", model.AvailabilityAvailable, "history-cpu-expired-1"),
+			postgresTestNodeBatch("test-device-a", 5, now.Add(2*time.Second), now.Add(-49*time.Hour), now.Add(-48*time.Hour), "31", model.AvailabilityAvailable, "history-cpu-expired-2"),
+			postgresTestNodeBatch("test-device-a", 6, now.Add(3*time.Second), now.Add(-50*time.Hour), now.Add(-49*time.Hour), "32", model.AvailabilityAvailable, "history-cpu-expired-3"),
+		}
+		for index, oldBatch := range oldObservationBatches {
+			if err := store.AcceptAuthenticated(ctx, tokenA, "test-device-a", oldBatch, now.Add(time.Duration(index+2)*time.Second)); err != nil {
+				t.Fatalf("ingest old observation %d before retention purge: %v", index+1, err)
+			}
+		}
+	})
+
+	t.Run("least-privilege retention role purges only expired tenant history", func(t *testing.T) {
+		retentionRole := "signal_retention_test_" + uniqueSuffix(t)
+		quotedRetentionRole := `"` + retentionRole + `"`
+		password := "retention-" + uniqueSuffix(t)
+		var databaseName string
+		if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&databaseName); err != nil {
+			t.Fatalf("read PostgreSQL integration database name: %v", err)
+		}
+		quotedDatabaseName := `"` + strings.ReplaceAll(databaseName, `"`, `""`) + `"`
+		if _, err := db.ExecContext(ctx, "CREATE ROLE "+quotedRetentionRole+" LOGIN PASSWORD '"+password+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"); err != nil {
+			t.Fatalf("create retention role: %v", err)
+		}
+		defer func() {
+			_, _ = db.ExecContext(context.Background(), "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA signal FROM "+quotedRetentionRole)
+			_, _ = db.ExecContext(context.Background(), "REVOKE USAGE ON SCHEMA signal FROM "+quotedRetentionRole)
+			_, _ = db.ExecContext(context.Background(), "REVOKE CONNECT ON DATABASE "+quotedDatabaseName+" FROM "+quotedRetentionRole)
+			_, _ = db.ExecContext(context.Background(), "DROP ROLE "+quotedRetentionRole)
+		}()
+		if _, err := db.ExecContext(ctx, "GRANT CONNECT ON DATABASE "+quotedDatabaseName+" TO "+quotedRetentionRole); err != nil {
+			t.Fatalf("grant retention database connect: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT USAGE ON SCHEMA signal TO "+quotedRetentionRole); err != nil {
+			t.Fatalf("grant retention schema usage: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.schema_migrations TO "+quotedRetentionRole); err != nil {
+			t.Fatalf("grant retention schema-version read: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.tenant_data_policies, signal.devices, signal.node_observation_history, signal.node_ingest_batches TO "+quotedRetentionRole); err != nil {
+			t.Fatalf("grant retention table reads: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT DELETE ON signal.node_observation_history, signal.node_ingest_batches TO "+quotedRetentionRole); err != nil {
+			t.Fatalf("grant retention deletes: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT INSERT ON signal.audit_events TO "+quotedRetentionRole); err != nil {
+			t.Fatalf("grant retention audit inserts: %v", err)
+		}
+
+		var bypassRLS, superuser, latestRead, credentialRead, historyDelete, historyUpdate, batchUpdate bool
+		if err := db.QueryRowContext(ctx, "SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = $1", retentionRole).Scan(&bypassRLS, &superuser); err != nil {
+			t.Fatalf("inspect retention role attributes: %v", err)
+		}
+		if bypassRLS || superuser {
+			t.Fatalf("retention role bypassRLS=%v superuser=%v; both must be false", bypassRLS, superuser)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT has_table_privilege($1, 'signal.node_latest_observations', 'SELECT'), has_table_privilege($1, 'signal.node_credentials', 'SELECT'), has_table_privilege($1, 'signal.node_observation_history', 'DELETE'), has_table_privilege($1, 'signal.node_observation_history', 'UPDATE'), has_table_privilege($1, 'signal.node_ingest_batches', 'UPDATE')", retentionRole).Scan(&latestRead, &credentialRead, &historyDelete, &historyUpdate, &batchUpdate); err != nil {
+			t.Fatalf("inspect retention table grants: %v", err)
+		}
+		if latestRead || credentialRead || !historyDelete || historyUpdate || batchUpdate {
+			t.Fatalf("retention privileges latestRead=%v credentialRead=%v historyDelete=%v historyUpdate=%v batchUpdate=%v; want false, false, true, false, false", latestRead, credentialRead, historyDelete, historyUpdate, batchUpdate)
+		}
+
+		parsed, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatalf("parse PostgreSQL integration DSN for retention role: %v", err)
+		}
+		parsed.User = url.UserPassword(retentionRole, password)
+		retentionDB, err := OpenPostgresDatabase(ctx, parsed.String())
+		if err != nil {
+			t.Fatalf("connect using least-privilege retention role: %v", err)
+		}
+		defer func() { _ = retentionDB.Close() }()
+		store, err := NewPostgresRetentionStore(retentionDB)
+		if err != nil {
+			t.Fatalf("construct PostgreSQL retention store: %v", err)
+		}
+		firstPass, err := store.PurgeTenant(ctx, tenantA, time.Now().UTC(), 1, 1)
+		if err != nil {
+			t.Fatalf("run first bounded tenant history purge: %v", err)
+		}
+		if firstPass.RetentionDays != 1 || firstPass.DevicesScanned != 1 ||
+			firstPass.HistoryRowsDeleted != 1 || firstPass.IngestBatchesDeleted != 1 ||
+			firstPass.BatchesProcessed != 1 || !firstPass.MorePending {
+			t.Fatalf("unexpected first bounded retention result: %+v", firstPass)
+		}
+		result, err := store.PurgeTenant(ctx, tenantA, time.Now().UTC(), 10, 10)
+		if err != nil {
+			t.Fatalf("complete remaining tenant history purge: %v", err)
+		}
+		if result.RetentionDays != 1 || result.DevicesScanned != 1 ||
+			result.HistoryRowsDeleted != 2 || result.IngestBatchesDeleted != 2 ||
+			result.BatchesProcessed != 1 || result.MorePending {
+			t.Fatalf("unexpected second retention result: %+v", result)
+		}
+		var historyCount, batchCount int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_observation_history WHERE tenant_id = $1::uuid AND device_id = 'test-device-a'", tenantA).Scan(&historyCount); err != nil {
+			t.Fatalf("verify retained history rows: %v", err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_ingest_batches WHERE tenant_id = $1::uuid AND device_id = 'test-device-a'", tenantA).Scan(&batchCount); err != nil {
+			t.Fatalf("verify retained ingest batches: %v", err)
+		}
+		var latestValue string
+		if err := db.QueryRowContext(ctx, "SELECT value_json::text FROM signal.node_latest_observations WHERE tenant_id = $1::uuid AND device_id = 'test-device-a' AND metric_name = 'cpu.utilization'", tenantA).Scan(&latestValue); err != nil {
+			t.Fatalf("verify latest snapshot after retention: %v", err)
+		}
+		if historyCount != 2 || batchCount != 2 || latestValue != "75" {
+			t.Fatalf("retention result history=%d batches=%d latest=%s; want 2, 2, 75", historyCount, batchCount, latestValue)
+		}
+		var replaySequence int64
+		if err := db.QueryRowContext(ctx, "SELECT sequence_no FROM signal.node_replay_state WHERE tenant_id = $1::uuid AND device_id = 'test-device-a'", tenantA).Scan(&replaySequence); err != nil {
+			t.Fatalf("verify replay position after retention: %v", err)
+		}
+		if replaySequence != 6 {
+			t.Fatalf("retention purger changed replay sequence to %d, want 6", replaySequence)
+		}
+		var auditCount int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.audit_events WHERE tenant_id = $1::uuid AND action = 'history.retention_purged' AND target_id = 'test-device-a'", tenantA).Scan(&auditCount); err != nil {
+			t.Fatalf("verify retention audit event: %v", err)
+		}
+		if auditCount != 2 {
+			t.Fatalf("retention audit events=%d, want 2 (one per committed purge chunk)", auditCount)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 90 WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("restore tenant policy after retention test: %v", err)
 		}
 	})
 

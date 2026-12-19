@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	PostgresSchemaVersion       = 2
+	PostgresSchemaVersion       = 3
 	DefaultPostgresMaxOpenConns = 20
 	DefaultPostgresMaxIdleConns = 5
 	postgresMigrationLockID     = int64(0x5349474e414c)
@@ -118,6 +118,7 @@ type postgresMigration struct {
 var postgresMigrations = []postgresMigration{
 	{version: 1, name: "postgres/migrations/0001_multiteam_telemetry.sql"},
 	{version: 2, name: "postgres/migrations/0002_node_credential_hash_policy.sql"},
+	{version: 3, name: "postgres/migrations/0003_device_scoped_history_read.sql"},
 }
 
 // ApplyPostgresMigrations applies all pending embedded migrations in order in

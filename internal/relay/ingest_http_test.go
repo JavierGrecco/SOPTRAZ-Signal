@@ -2,6 +2,7 @@ package relay
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"math"
@@ -270,6 +271,174 @@ type ingestTestAcceptor struct {
 
 func (a ingestTestAcceptor) Accept(NodeBatch, time.Time) error {
 	return a.err
+}
+
+type historyIngestTestStore struct {
+	*FileRelayStateStore
+	page       NodeHistoryPage
+	err        error
+	calls      int
+	lastToken  string
+	lastDevice string
+	lastQuery  NodeHistoryQuery
+}
+
+func (s *historyIngestTestStore) QueryNodeHistoryContext(ctx context.Context, token, deviceID string, query NodeHistoryQuery) (NodeHistoryPage, error) {
+	s.calls++
+	s.lastToken = token
+	s.lastDevice = deviceID
+	s.lastQuery = query
+	return s.page, s.err
+}
+
+func TestNodeHistoryHandlerReturnsOnlyAuthenticatedDevicePage(t *testing.T) {
+	root := t.TempDir()
+	credentials, err := OpenFileCredentialStore(filepath.Join(root, "credentials.json"))
+	if err != nil {
+		t.Fatalf("open file credential store: %v", err)
+	}
+	t.Cleanup(func() { _ = credentials.Close() })
+	token, err := credentials.Enroll("device-01", time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("enroll test Node credential: %v", err)
+	}
+	state, err := OpenFileRelayStateStore(filepath.Join(root, "state.json"))
+	if err != nil {
+		t.Fatalf("open file Relay state store: %v", err)
+	}
+	t.Cleanup(func() { _ = state.Close() })
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	store := &historyIngestTestStore{
+		FileRelayStateStore: state,
+		page: NodeHistoryPage{
+			DeviceID: "device-01",
+			From:     now.Add(-time.Hour),
+			To:       now,
+			Observations: []NodeHistoryObservation{{
+				Observation: json.RawMessage(`{"schemaVersion":"signal.observation.v1","id":"history-1"}`),
+				ReceivedAt:  now.Add(-time.Minute),
+			}},
+		},
+	}
+	handler, err := NewNodeIngestHandler(NodeIngestConfig{
+		Verifier: credentials,
+		State:    store,
+		Clock:    func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("create Node ingest handler: %v", err)
+	}
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+
+	from := now.Add(-time.Hour).Format(time.RFC3339Nano)
+	to := now.Format(time.RFC3339Nano)
+	request, err := http.NewRequest(http.MethodGet, server.URL+"/v1/nodes/device-01/history?from="+from+"&to="+to+"&limit=25", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatalf("GET device history: %v", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		payload, _ := io.ReadAll(response.Body)
+		t.Fatalf("history status=%d body=%s", response.StatusCode, payload)
+	}
+	var page NodeHistoryPage
+	if err := json.NewDecoder(response.Body).Decode(&page); err != nil {
+		t.Fatalf("decode history response: %v", err)
+	}
+	if page.DeviceID != "device-01" || len(page.Observations) != 1 || store.calls != 1 {
+		t.Fatalf("unexpected history page or query calls: page=%+v calls=%d", page, store.calls)
+	}
+	if store.lastToken != token || store.lastDevice != "device-01" || store.lastQuery.Limit != 25 {
+		t.Fatalf("history querier received token/device/query mismatch: tokenMatch=%v device=%q query=%+v", store.lastToken == token, store.lastDevice, store.lastQuery)
+	}
+}
+
+func TestNodeHistoryHandlerRejectsInvalidTokenAndCrossDevicePath(t *testing.T) {
+	root := t.TempDir()
+	credentials, err := OpenFileCredentialStore(filepath.Join(root, "credentials.json"))
+	if err != nil {
+		t.Fatalf("open file credential store: %v", err)
+	}
+	t.Cleanup(func() { _ = credentials.Close() })
+	token, err := credentials.Enroll("device-01", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := OpenFileRelayStateStore(filepath.Join(root, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = state.Close() })
+	store := &historyIngestTestStore{FileRelayStateStore: state}
+	handler, err := NewNodeIngestHandler(NodeIngestConfig{Verifier: credentials, State: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+	query := "?from=2026-12-18T00:00:00Z&to=2026-12-19T00:00:00Z"
+
+	request, _ := http.NewRequest(http.MethodGet, server.URL+"/v1/nodes/device-01/history"+query, nil)
+	request.Header.Set("Authorization", "Bearer invalid")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusUnauthorized || store.calls != 0 {
+		t.Fatalf("invalid token response status=%d historyCalls=%d; want 401 and zero calls", response.StatusCode, store.calls)
+	}
+
+	request, _ = http.NewRequest(http.MethodGet, server.URL+"/v1/nodes/device-02/history"+query, nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err = server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusForbidden || store.calls != 0 {
+		t.Fatalf("cross-device path response status=%d historyCalls=%d; want 403 and zero calls", response.StatusCode, store.calls)
+	}
+}
+
+func TestNodeHistoryHandlerRequiresSupportedBackendAndValidRange(t *testing.T) {
+	env := newIngestTestEnv(t, 120, 20)
+	request, _ := http.NewRequest(http.MethodGet, env.server.URL+"/v1/nodes/device-01/history?from=2026-12-18T00:00:00Z&to=2026-12-19T00:00:00Z", nil)
+	request.Header.Set("Authorization", "Bearer "+env.token)
+	response, err := env.server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotImplemented {
+		t.Fatalf("file-backed history response status=%d, want 501", response.StatusCode)
+	}
+
+	// The PostgreSQL history route rejects unbounded/malformed ranges before
+	// it can call a history reader or touch a database.
+	state := &historyIngestTestStore{FileRelayStateStore: env.state}
+	handler, err := NewNodeIngestHandler(NodeIngestConfig{Verifier: env.credentials, State: state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+	request, _ = http.NewRequest(http.MethodGet, server.URL+"/v1/nodes/device-01/history?from=2026-10-01T00:00:00Z&to=2026-12-19T00:00:00Z", nil)
+	request.Header.Set("Authorization", "Bearer "+env.token)
+	response, err = server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest || state.calls != 0 {
+		t.Fatalf("unbounded history range response status=%d calls=%d; want 400 and zero calls", response.StatusCode, state.calls)
+	}
 }
 
 func TestNewNodeIngestHandlerRejectsUnboundedConfiguration(t *testing.T) {
