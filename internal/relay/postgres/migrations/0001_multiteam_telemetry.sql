@@ -259,10 +259,6 @@ CREATE POLICY tenant_scope ON signal.node_credentials
     USING (tenant_id = NULLIF(current_setting('signal.tenant_id', TRUE), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('signal.tenant_id', TRUE), '')::uuid);
 -- signal-migration-statement
-CREATE POLICY credential_hash_lookup ON signal.node_credentials
-    FOR SELECT
-    USING (token_hash = decode(NULLIF(current_setting('signal.credential_hash', TRUE), ''), 'hex'));
--- signal-migration-statement
 ALTER TABLE signal.node_replay_state ENABLE ROW LEVEL SECURITY;
 -- signal-migration-statement
 ALTER TABLE signal.node_replay_state FORCE ROW LEVEL SECURITY;
