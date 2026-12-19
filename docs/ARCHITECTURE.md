@@ -51,13 +51,13 @@ flowchart LR
     S --> N
     P -->|"loopback; pc allow-list"| N
   end
-  N -->|"planned: TLS + per-node credential"| R["Signal Relay"]
+  N -->|"optional: verified TLS + per-node credential"| R["Signal Relay"]
   R --> F["Validated fleet state"]
   F -->|"loopback POST /api/push"| PB["PhoneBox on relay host"]
   PB --> W["Declarative Signal widget"]
 ```
 
-The diagram shows the target fleet topology, not the current release state. Today, the Node can run locally and emit NDJSON frames or execute a one-shot local PhoneBox publish using an explicit SOPTRAZ report. The Node batch protocol and TLS ingress are implemented, but no Node sender or validated remote transport exists yet. A single-machine installation can run these commands alongside PhoneBox. A fleet deployment is a future one-Node-per-computer design with one Relay on a central host. The central PhoneBox installation remains optional.
+The diagram shows the target fleet topology, not the current release state. Today, the Node can run locally and emit NDJSON frames or execute a one-shot local PhoneBox publish using an explicit SOPTRAZ report. The Node batch protocol, TLS ingress and opt-in HTTPS sender are implemented, but no live multi-node deployment has been certified yet. A single-machine installation can run these commands alongside PhoneBox. A fleet deployment is a future one-Node-per-computer design with one Relay on a central host. The central PhoneBox installation remains optional.
 
 ## 4. Runtime separation
 
