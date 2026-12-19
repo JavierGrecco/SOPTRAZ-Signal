@@ -2,7 +2,7 @@
 
 **Persistent PC history and fleet context for PhoneBox, with optional SOPTRAZ Field enrichment.**
 
-SOPTRAZ Signal is an independent, self-hostable history service designed first for PhoneBox users. It preserves allow-listed PC observations over time and returns bounded historical summaries to each local PhoneBox panel through a small companion and a declarative widget. SOPTRAZ Field and other sources can add deeper diagnostic context, but are not required for the core PhoneBox history workflow.
+SOPTRAZ Signal is an independent, self-hostable history service being developed first for PhoneBox users. The current code can read a bounded set of local PhoneBox PC observations, forward them to Signal Relay and persist device-scoped history in PostgreSQL. The planned PhoneBox experience—a same-user local companion plus a declarative fleet-history widget—will present authorized historical summaries without making PhoneBox the database. SOPTRAZ Field and other sources can add deeper diagnostic context, but are not required for this core workflow.
 
 > **Project status:** early implementation / controlled pilot, not production-certified. The repository includes the versioned Observation/Finding/Node Batch/Fleet Summary contracts, SOPTRAZ and PhoneBox adapters, optional verified-HTTPS Node forwarding, a durable latest-snapshot Node outbox, file-backed single-process pilot mode, and an opt-in PostgreSQL runtime. PostgreSQL currently provides server-owned tenant/team/device records, credential lifecycle administration, tenant RLS, transactional ingest, device-scoped self-history and a bounded one-off physical retention purge. It does **not** yet provide human/operator authentication, enforced team/fleet RBAC APIs, PostgreSQL team/fleet projections, two-Relay concurrency certification, scheduled retention, tested backup/restore or file-store migration, live multi-machine certification, independent security review or a stable packaged release. PhoneBox Agent 0.11.7 compatibility and the widget remain source-inspected rather than live-certified. PhoneBox 0.11.8 is not yet in Signal's allow-list pending real tests of its local-peer restriction. No project reuse licence has been selected.
 
@@ -25,7 +25,9 @@ Signal does not replace PhoneBox's live readers, widgets, automation or controls
 | **SOPTRAZ Signal** | PhoneBox-first persistent history, authenticated transport, provenance, retention and bounded local presentation bridge | Replacing PhoneBox's live UX or diagnostic engines |
 | [SOPTRAZ Field](https://github.com/JavierGrecco/SOPTRAZ) | Optional native diagnostics, technical reports, evidence, intervention context and verification | PhoneBox-specific presentation or Signal history storage |
 
-## PhoneBox-first data flow
+## PhoneBox-first target data flow
+
+The local resident companion and historical fleet widget in this diagram are planned work, not shipped features. Today, the Node reader, verified-TLS forwarding, PostgreSQL device history and one-shot local fleet-summary push exist; there is no per-host history bridge or PhoneBox historical chart yet.
 
 ```text
 Each PhoneBox host
@@ -66,7 +68,7 @@ The repository currently provides:
 - a Signal Node command (`watch-phonebox`) with sequential configurable polling, a 256-observation in-memory latest-state cache, stale-sample rejection and self-contained NDJSON frames; optional verified HTTPS forwarding is disabled unless configured;
 - a 20-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
 - a typed fleet-summary contract and a loopback-only PhoneBox publisher client, wired to a one-shot single-host CLI lifecycle (90-second expiry, fixed key and bounded payload);
-- a declarative PhoneBox plugin package that reads only the exact `soptraz.signal.fleet` push key, requests no PhoneBox state fields and renders pushed values as text;
+- a declarative PhoneBox plugin package that reads only the exact `soptraz.signal.fleet` push key, requests no PhoneBox state fields and renders the current pushed fleet summary as text (not a historical chart);
 - a strict `signal.node-batch.v1` decoder with a 1 MiB request cap, 256-observation limit, exact device binding, unique observation IDs, five-minute transport freshness window and 30-second clock-skew allowance;
 - a bounded in-memory replay-ordering primitive plus a file-backed checkpoint for one Relay process; the file backend recovers after normal restarts but is not a distributed/transactional replay boundary;
 - an opt-in shared PostgreSQL runtime with versioned migrations, forced tenant RLS and separate migration, runtime, one-off admin and retention identities;
