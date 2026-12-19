@@ -305,7 +305,7 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	// The credential-hash policy permits a token lookup before the tenant
 	// identity is known, but does not expose either tenant's other credentials.
 	t.Run("credential hash lookup is narrow and tenant independent", func(t *testing.T) {
-		tx, err := connection.BeginTx(ctx, nil)
+		tx, err := connection.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
 			t.Fatalf("begin credential lookup transaction: %v", err)
 		}
