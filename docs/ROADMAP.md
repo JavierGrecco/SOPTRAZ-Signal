@@ -49,8 +49,9 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Add a deterministic local two-Node TLS integration test for independent credentials/state, cross-device rejection and restart recovery.
 - [x] Exercise credential rotation and revocation through TLS ingress across Relay/store restarts; prove superseded and revoked tokens are rejected before state mutation.
 - [ ] Validate the Relay from Nodes running on two separate physical hosts over the intended DNS/network/firewall path.
-- [ ] Track last-seen and stale/offline states without converting missing data to zero.
-- [ ] Aggregate several devices and expose a fleet summary.
+- [x] Derive read-only online/stale/offline/unknown status from Relay receive time; preserve missing metrics as unknown/null and never convert them to zero.
+- [x] Aggregate up to 500 device snapshots into a sorted, bounded in-process fleet summary; duplicate/ambiguous metric names fail closed.
+- [ ] Publish the derived fleet summary only to a loopback PhoneBox Agent on the Relay host.
 - [ ] Keep PhoneBox output on loopback at the Relay host.
 - [ ] Add production backup/restore, incident-response and service-management procedures after selecting the production state backend.
 
