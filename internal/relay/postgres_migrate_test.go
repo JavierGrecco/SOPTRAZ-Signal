@@ -445,6 +445,139 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 			t.Fatalf("commit late observation transaction: %v", err)
 		}
 	})
+
+	t.Run("least-privilege admin role provisions and rotates credentials", func(t *testing.T) {
+		adminRole := "signal_admin_test_" + uniqueSuffix(t)
+		quotedAdminRole := `"` + adminRole + `"`
+		if _, err := db.ExecContext(ctx, "CREATE ROLE "+quotedAdminRole+" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT BYPASSRLS"); err != nil {
+			t.Fatalf("create isolated admin role: %v", err)
+		}
+		defer func() {
+			_, _ = connection.ExecContext(context.Background(), "RESET ROLE")
+			_, _ = db.ExecContext(context.Background(), "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA signal FROM "+quotedAdminRole)
+			_, _ = db.ExecContext(context.Background(), "REVOKE USAGE ON SCHEMA signal FROM "+quotedAdminRole)
+			_, _ = db.ExecContext(context.Background(), "DROP ROLE "+quotedAdminRole)
+		}()
+		if _, err := db.ExecContext(ctx, "GRANT USAGE ON SCHEMA signal TO "+quotedAdminRole); err != nil {
+			t.Fatalf("grant admin schema usage: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.schema_migrations, signal.tenants, signal.teams, signal.tenant_data_policies, signal.devices, signal.node_credentials TO "+quotedAdminRole); err != nil {
+			t.Fatalf("grant admin registry reads: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT INSERT ON signal.tenants, signal.teams, signal.tenant_data_policies, signal.devices, signal.audit_events TO "+quotedAdminRole); err != nil {
+			t.Fatalf("grant admin provisioning inserts: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "GRANT UPDATE ON signal.node_credentials TO "+quotedAdminRole); err != nil {
+			t.Fatalf("grant credential lifecycle updates: %v", err)
+		}
+
+		var bypassRLS, superuser bool
+		if err := db.QueryRowContext(ctx, "SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = $1", adminRole).Scan(&bypassRLS, &superuser); err != nil {
+			t.Fatalf("inspect admin role attributes: %v", err)
+		}
+		if !bypassRLS || superuser {
+			t.Fatalf("admin role bypassRLS=%v superuser=%v; want BYPASSRLS and not superuser", bypassRLS, superuser)
+		}
+		var historyRead, latestWrite bool
+		if err := db.QueryRowContext(ctx, "SELECT has_table_privilege($1, 'signal.node_observation_history', 'SELECT'), has_table_privilege($1, 'signal.node_latest_observations', 'UPDATE')", adminRole).Scan(&historyRead, &latestWrite); err != nil {
+			t.Fatalf("inspect telemetry privileges for admin role: %v", err)
+		}
+		if historyRead || latestWrite {
+			t.Fatalf("admin role telemetry privileges historyRead=%v latestWrite=%v; both must be false", historyRead, latestWrite)
+		}
+
+		if _, err := connection.ExecContext(ctx, "RESET ROLE"); err != nil {
+			t.Fatalf("reset runtime RLS role before admin checks: %v", err)
+		}
+		if _, err := connection.ExecContext(ctx, "SET ROLE "+quotedAdminRole); err != nil {
+			t.Fatalf("assume one-off admin role: %v", err)
+		}
+		tx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin administration lifecycle transaction: %v", err)
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		slugSuffix := uniqueSuffix(t)
+		tenantID, err := createPostgresTenantTx(ctx, tx, "admin-"+slugSuffix, "Admin Test Tenant", 90, now)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("create tenant using admin role: %v", err)
+		}
+		teamID, err := createPostgresTeamTx(ctx, tx, tenantID, "ops", "Operations", now)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("create team using admin role: %v", err)
+		}
+		deviceID := "admin-" + slugSuffix
+		firstToken, generation, err := enrollPostgresDeviceTx(ctx, tx, tenantID, teamID, deviceID, "Test Device", "linux", "amd64", now)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("enroll device using admin role: %v", err)
+		}
+		if generation != 1 || firstToken == "" {
+			_ = tx.Rollback()
+			t.Fatalf("initial device credential generation=%d token-empty=%v", generation, firstToken == "")
+		}
+		beforeRotation, err := listPostgresCredentialsTx(ctx, tx, tenantID, deviceID)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("list device credential metadata: %v", err)
+		}
+		if len(beforeRotation) != 1 || beforeRotation[0].Generation != 1 || beforeRotation[0].RevokedAt != nil {
+			_ = tx.Rollback()
+			t.Fatalf("unexpected initial credential metadata: %+v", beforeRotation)
+		}
+		secondToken, generation, err := rotatePostgresCredentialTx(ctx, tx, tenantID, deviceID, now.Add(time.Second))
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("rotate device credential using admin role: %v", err)
+		}
+		if generation != 2 || secondToken == "" || secondToken == firstToken {
+			_ = tx.Rollback()
+			t.Fatalf("rotation generation=%d tokenEmpty=%v tokenUnchanged=%v", generation, secondToken == "", secondToken == firstToken)
+		}
+		if err := revokePostgresCredentialTx(ctx, tx, tenantID, deviceID, now.Add(2*time.Second)); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("revoke device credential using admin role: %v", err)
+		}
+		if err := revokePostgresCredentialTx(ctx, tx, tenantID, deviceID, now.Add(3*time.Second)); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("repeat credential revocation should be idempotent: %v", err)
+		}
+		afterRevoke, err := listPostgresCredentialsTx(ctx, tx, tenantID, deviceID)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("list revoked credential metadata: %v", err)
+		}
+		if len(afterRevoke) != 1 || afterRevoke[0].Generation != 2 || afterRevoke[0].RevokedAt == nil {
+			_ = tx.Rollback()
+			t.Fatalf("unexpected revoked credential metadata: %+v", afterRevoke)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit administration lifecycle transaction: %v", err)
+		}
+		if _, err := connection.ExecContext(ctx, "RESET ROLE"); err != nil {
+			t.Fatalf("reset admin role after lifecycle transaction: %v", err)
+		}
+
+		store, err := NewPostgresRelayStore(db)
+		if err != nil {
+			t.Fatalf("create verifier for revoked token check: %v", err)
+		}
+		if _, err := store.AuthenticateContext(ctx, firstToken); !errors.Is(err, ErrInvalidNodeCredential) {
+			t.Fatalf("pre-rotation token error=%v, want ErrInvalidNodeCredential", err)
+		}
+		if _, err := store.AuthenticateContext(ctx, secondToken); !errors.Is(err, ErrInvalidNodeCredential) {
+			t.Fatalf("revoked token error=%v, want ErrInvalidNodeCredential", err)
+		}
+		var auditCount int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.audit_events WHERE tenant_id = $1::uuid", tenantID).Scan(&auditCount); err != nil {
+			t.Fatalf("count tenant admin audit events: %v", err)
+		}
+		if auditCount != 5 {
+			t.Fatalf("administration audit events=%d, want tenant/team/enroll/rotate/revoke (5)", auditCount)
+		}
+	})
 }
 
 func postgresTestCredential(t *testing.T) string {
