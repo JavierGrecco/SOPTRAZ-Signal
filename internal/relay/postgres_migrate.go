@@ -25,8 +25,8 @@ const (
 
 var (
 	ErrPostgresDatabaseRequired = errors.New("PostgreSQL database is required")
-	ErrPostgresSchemaAhead     = errors.New("PostgreSQL schema version is newer than this Signal binary")
-	ErrPostgresSchemaNotReady = errors.New("PostgreSQL Relay schema is not current")
+	ErrPostgresSchemaAhead      = errors.New("PostgreSQL schema version is newer than this Signal binary")
+	ErrPostgresSchemaNotReady   = errors.New("PostgreSQL Relay schema is not current")
 )
 
 //go:embed postgres/migrations/*.sql
