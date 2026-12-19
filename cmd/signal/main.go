@@ -559,11 +559,7 @@ func isLoopbackRelayListenAddress(address string) bool {
 
 func runRelayCredential(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay admin tenant create --slug <slug> --display-name <name> [--retention-days 90]
-  signal relay admin team create --tenant-id <uuid> --slug <slug> --display-name <name>
-  signal relay admin device enroll --tenant-id <uuid> --team-id <uuid> --device-id <id> [--platform <name> --architecture <arch>]
-  signal relay admin credential <rotate|revoke|list> --tenant-id <uuid> [--device-id <id>]
-  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
 		return 2
 	}
 	action := args[0]
@@ -926,6 +922,10 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal watch-soptraz-telemetry [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>]] <device-id> <platform> <architecture> (NDJSON stdin)")
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
+	_, _ = fmt.Fprintln(w, "  signal relay admin tenant create --slug <slug> --display-name <name> [--retention-days 90]")
+	_, _ = fmt.Fprintln(w, "  signal relay admin team create --tenant-id <uuid> --slug <slug> --display-name <name>")
+	_, _ = fmt.Fprintln(w, "  signal relay admin device enroll --tenant-id <uuid> --team-id <uuid> --device-id <id> [--platform <name> --architecture <arch>]")
+	_, _ = fmt.Fprintln(w, "  signal relay admin credential <rotate|revoke|list> --tenant-id <uuid> [--device-id <id>]")
 	_, _ = fmt.Fprintln(w, "  signal relay admin tenant create --slug <slug> --display-name <name> [--retention-days 90]")
 	_, _ = fmt.Fprintln(w, "  signal relay admin team create --tenant-id <uuid> --slug <slug> --display-name <name>")
 	_, _ = fmt.Fprintln(w, "  signal relay admin device enroll --tenant-id <uuid> --team-id <uuid> --device-id <id> [--platform <name> --architecture <arch>]")
