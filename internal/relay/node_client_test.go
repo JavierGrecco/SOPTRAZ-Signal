@@ -279,11 +279,10 @@ func TestNodeRelayClientDoesNotFollowRedirects(t *testing.T) {
 	}))
 	defer target.Close()
 
-	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	redirect, caBundle := newNodeRelayTLSTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target.URL+"/v1/nodes/device-01/observations", http.StatusTemporaryRedirect)
 	}))
-	defer redirect.Close()
-	client := newTestNodeRelayClient(t, redirect.URL, "", incrementingRelayClock())
+	client := newTestNodeRelayClient(t, redirect.URL, caBundle, incrementingRelayClock())
 	observations := validNodeBatch(time.Date(2026, 12, 19, 6, 0, 0, 0, time.UTC)).Observations
 	if err := client.Send(t.Context(), observations); err == nil {
 		t.Fatal("Send() unexpectedly accepted a redirect response")
