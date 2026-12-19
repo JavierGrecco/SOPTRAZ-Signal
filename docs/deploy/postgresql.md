@@ -61,6 +61,8 @@ GRANT INSERT, UPDATE ON signal.node_replay_state,
 TO signal_runtime;
 ```
 
+Set the runtime login password through a protected secret-management process (for example, an interactive `psql \\password signal_runtime` prompt). Do not place a plaintext password in a checked-in SQL file or shell history.
+
 The role intentionally has no UPDATE permission on `node_credentials`, no DELETE permission on telemetry tables, and no CREATE/ALTER/DDL permission. PostgreSQL RLS remains mandatory even when these grants are installed. Review and narrow grants again when a history read API or administration surface is added. Do not reuse this runtime role as the migration identity.
 
 ## Tenant isolation contract
