@@ -121,10 +121,10 @@ For continuous operation on the measured computer, use a live pipe rather than i
 ```sh
 set -o pipefail
 soptraz telemetry watch --interval 10s --format ndjson |
-  signal watch-soptraz-telemetry \\
-    --relay-url https://relay.example.internal:8443 \\
-    --relay-token-file ./workstation-01.credential.json \\
-    --relay-ca-bundle ./relay-ca.pem \\
+  signal watch-soptraz-telemetry \
+    --relay-url https://relay.example.internal:8443 \
+    --relay-token-file ./workstation-01.credential.json \
+    --relay-ca-bundle ./relay-ca.pem \
     workstation-01 linux amd64
 ```
 
