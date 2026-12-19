@@ -161,7 +161,7 @@ func ImportTelemetryNDJSONBatches(r io.Reader, deviceID, platform, architecture 
 
 	limited := &io.LimitedReader{R: r, N: MaxTelemetryNDJSONBytes + 1}
 	scanner := bufio.NewScanner(limited)
-	scanner.Buffer(make([]byte, 4096), MaxTelemetrySnapshotBytes)
+	scanner.Buffer(make([]byte, 4096), MaxTelemetrySnapshotBytes+1)
 
 	batches := make([][]model.Observation, 0)
 	recordCount := 0
@@ -223,7 +223,7 @@ func ForEachTelemetryNDJSONSnapshot(
 	}
 
 	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 4096), MaxTelemetrySnapshotBytes)
+	scanner.Buffer(make([]byte, 4096), MaxTelemetrySnapshotBytes+1)
 	recordCount := 0
 	var previousGeneratedAt time.Time
 	for scanner.Scan() {
