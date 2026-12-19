@@ -45,11 +45,13 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [ ] Replace the single-process file store with reviewed transactional storage for production/multi-instance deployments.
 - [x] Add per-node schema, size, rate, freshness, sequence and replay enforcement with bounded concurrency and payload handling.
 - [x] Add an opt-in Node HTTPS sender with certificate verification, bearer credentials, session/sequence tracking, strict ACK validation and bounded transient retries. No persistent offline queue is implemented.
-- [ ] Add certificate provisioning/trust rotation runbooks and live multi-node end-to-end validation.
+- [x] Add a certificate provisioning, trust distribution and credential/TLS rotation runbook.
+- [x] Add a deterministic local two-Node TLS integration test for independent credentials/state, cross-device rejection and restart recovery.
+- [ ] Validate the Relay from Nodes running on two separate physical hosts over the intended DNS/network/firewall path.
 - [ ] Track last-seen and stale/offline states without converting missing data to zero.
 - [ ] Aggregate several devices and expose a fleet summary.
 - [ ] Keep PhoneBox output on loopback at the Relay host.
-- [ ] Add deployment, backup and incident-response documentation.
+- [ ] Add production backup/restore, incident-response and service-management procedures after selecting the production state backend.
 
 **Exit criterion:** multiple Nodes publish safely to one Relay, which renders the current fleet in one central PhoneBox instance.
 
