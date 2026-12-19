@@ -6,9 +6,11 @@
 
 ## 1. The contribution we should make
 
-SOPTRAZ Signal should become an open, self-hostable **fleet history and evidence layer** for computers and technical systems.
+SOPTRAZ Signal should become the **persistent history and fleet-context companion for PhoneBox**, delivered as an open, self-hostable service with a small local bridge and declarative PhoneBox widget.
 
-The useful contribution is not another live dashboard, another system monitor, or a clone of PhoneBox's widgets. It is the missing continuity layer between independent data producers and the tools people already use:
+PhoneBox is the primary product audience, workflow and presentation surface. SOPTRAZ Field and other producers are optional enrichment sources. Signal must still run without PhoneBox so its history remains queryable and reusable, but the first release should be designed around a PhoneBox user asking: "What happened to this computer over the last day or week, and can I see it on my panel?"
+
+The useful contribution is not another live dashboard, another system monitor, or a clone of PhoneBox's widgets. It is the durable, multi-device history PhoneBox intentionally does not need to own:
 
 - preserve accepted measurements over time, not just the most recent snapshot;
 - answer what changed, when it changed, how confident the reading is, and which source produced it;
@@ -16,13 +18,15 @@ The useful contribution is not another live dashboard, another system monitor, o
 - preserve gaps, late readings, unknown values and source limitations instead of silently converting them into healthy-looking numbers;
 - expose bounded, documented read APIs so dashboards and other tools can present the history without owning the database.
 
-This makes Signal useful on its own and useful alongside PhoneBox, Grafana-like tools, scripts and future adapters. PhoneBox is a high-value integration, not a runtime dependency or the definition of Signal.
+This makes Signal useful as a PhoneBox companion first, while keeping the Relay, database and read APIs independent of PhoneBox. PhoneBox is not a runtime dependency or source of truth: Signal owns its own history and pushes only presentation-ready values back to each local PhoneBox Agent.
 
-### The problem we are addressing
+### The PhoneBox gap Signal should fill
 
-PhoneBox already provides local monitoring, charts and several narrow history features. Its SystemMonitor samples about once per second, while the panel keeps a short 90-sample chart in memory. Other features have their own storage and semantics: Focus History keeps seven days of focus minutes on the phone, WorkBuddy history reads WorkBuddy's own SQLite store, and the community PhoneBox Games Tab keeps game sessions and play-time totals on the PC.
+PhoneBox already does the live-panel job well: local PC monitoring, CPU/GPU/RAM/disk/network/ping widgets, charts, rich touch controls, automation and focused histories for particular features. Signal should not add a second live monitor or try to absorb PhoneBox's readers, settings or control deck.
 
-Those are good, deliberately scoped product features. They do not provide a common, tenant-aware, multi-device time-series history for all accepted metrics and sources. Signal should fill that gap rather than duplicate each feature.
+The specific gap worth validating is **persistent, queryable history across devices and time windows**, with one consistent meaning for sample time, last report, stale gaps and source limitations. PhoneBox has short-lived panel charts and purpose-built histories for selected features; Signal can provide a common history service for the PC observations it is allowed to collect, then make the result visible inside PhoneBox.
+
+The initial product should deliberately be modest: 24-hour and 7-day history for a small allow-list of host metrics, a useful "last reported" indicator, honest empty/stale states, and a bounded chart payload. It should not promise a general time-series platform or a universal history for every PhoneBox widget.
 
 ## 2. Positioning and product boundaries
 
@@ -90,9 +94,11 @@ Optional local Signal → PhoneBox bridge
 PhoneBox Agent → declared pushed value → declarative widget
 ```
 
-The first local PhoneBox-to-Signal adapter and the single-host fleet publisher already exist in Signal. They are not yet a certified public distribution: the current adapter is source-inspected against PhoneBox Agent 0.11.7, and live install/device validation remains outstanding.
+The first local PhoneBox-to-Signal adapter and single-host fleet publisher already exist in Signal, but are not live-certified. The code allow-list currently admits only Agent 0.11.7. That version has been source-inspected but not tested against an installed Agent. PhoneBox 0.11.8 was published on 2026-12-19 and its local-peer hardening has not been validated with Signal; do not add 0.11.8 to the allow-list or claim compatibility until we have real, sanitized fixtures and smoke tests.
 
-The next integration increment is for a *local* bridge beside each PhoneBox Agent to query historical data from Signal using a narrowly scoped, read-only credential and publish a bounded, downsampled value to that same local PhoneBox Agent. This is necessary for remote fleets: a central Relay cannot write to a remote PhoneBox instance through its own loopback address.
+**Important 0.11.8 deployment constraint:** on Windows and Linux, the updated Agent's loopback listener refuses connections from programs owned by a different OS account. The local Signal collector and the local Signal-to-PhoneBox publisher therefore need to run as the same OS user as PhoneBox Agent. A system-wide Relay service running under a separate service account must not directly read or push to that Agent. Do not weaken or bypass PhoneBox's LocalPeer check. macOS behaviour is different and must be tested separately.
+
+The next integration increment is a *per-host local companion* beside each PhoneBox Agent. It should run under the Agent's account, read only the allow-listed local metrics, send them to Signal over verified TLS, then retrieve authorized historical summaries from Signal with a read-only scoped credential and push a bounded, downsampled value to that same local PhoneBox Agent. Remote Nodes never connect to PhoneBox; a central Relay cannot reach a remote Agent through its own loopback address.
 
 The current declarative PhoneBox plugin API deliberately cannot make HTTP requests, execute sidecars or hold secrets. Do not try to bypass that boundary. Signal performs all network I/O; the PhoneBox plugin reads only the exact pushed key and renders it. Use the local loopback push path, never send a PhoneBox phone key or global webhook key to a Node, and never let remote Nodes call PhoneBox webhooks.
 
@@ -164,18 +170,19 @@ The work is intentionally sequenced so we have a useful, testable product at eve
 
 **Exit gate:** an operator can answer “what changed on this device over this period?” without relying on a PhoneBox session being open.
 
-### Stage C — PhoneBox history bridge
+### Stage C — Primary PhoneBox history experience
 
-1. Add a companion command/service in this Signal repository; it runs next to PhoneBox, not inside the PhoneBox plugin sandbox.
-2. Store the Signal URL and a read-only, tenant/device-scoped credential in a protected local secret file; verify TLS and never log the secret.
-3. Query only the selected device/metric window, cap the response and downsample to fit PhoneBox's pushed-value limits.
-4. Publish to one versioned, namespaced key on loopback with a short TTL; publish nothing when disabled.
-5. Extend the existing declarative widget to show a selected historical range (for example 24 hours / 7 days / 30 days), last update time and honest empty/stale states.
-6. Test install, disable, TTL expiry, uninstall, unsupported PhoneBox versions and the Android/desktop/browser plugin execution constraints.
+1. Build a per-host local companion command/service in this Signal repository; it runs beside PhoneBox and under the same OS account as its Agent, never inside the PhoneBox plugin sandbox.
+2. Store the Signal URL and a narrowly scoped read-only credential in a protected local secret file; verify TLS, protect the file with OS permissions and never log the secret.
+3. Query only the authenticated device's bounded history; enforce row/byte limits and downsample server-side with explicit aggregation semantics.
+4. Publish a versioned, namespaced value to the local Agent over loopback with a short TTL; publish nothing when the feature is disabled or authorization fails.
+5. Make the PhoneBox widget show 24-hour and 7-day views, last report time, and honest empty/stale/unsupported states. Keep PhoneBox's own live charts and controls untouched.
+6. Test the bridge under the same and different OS users, service restart, TLS failure, expired/revoked credentials, TTL expiry, disable/uninstall, unsupported Agent versions, and Android/desktop/browser plugin execution constraints.
+7. Only after single-device history works, add a multi-device/team view backed by explicit operator identity and team authorization.
 
-The historical widget is optional. PhoneBox's existing live charts and widgets remain unchanged and work without Signal.
+This PhoneBox widget is the **primary customer-facing Signal experience**, but it remains an optional install: PhoneBox works without Signal, and Signal's history API remains usable without a PhoneBox panel.
 
-**Exit gate:** the local bridge and widget work end-to-end against an installed, explicitly supported PhoneBox Agent version, with repeatable tests and a complete privacy disclosure.
+**Exit gate:** the local bridge and history widget work end-to-end against an installed, explicitly supported PhoneBox Agent version, with repeatable tests, correct same-user behaviour and a complete privacy disclosure.
 
 ### Stage D — Earn community adoption
 
@@ -214,7 +221,7 @@ Measure adoption through reproducible installs, active self-hosted deployments, 
 
 Already present on Signal's current main branch:
 
-- PhoneBox 0.11.7 loopback reader with a strict version gate and a conservative allow-list of PC metrics;
+- PhoneBox 0.11.7 loopback reader with a strict version gate and a conservative allow-list of PC metrics (source-inspected, not live-certified);
 - optional remote Node forwarding with per-node credentials and verified TLS;
 - local single-host fleet publication to PhoneBox using a bounded, expiring pushed value;
 - a declarative PhoneBox plugin that reads only `soptraz.signal.fleet`;
@@ -226,14 +233,22 @@ Not yet delivered or certified:
 - persistent observation history and a historical read API;
 - finite retention enforcement and two-Relay production tests;
 - tenant-scoped read-only credentials for PhoneBox history consumers;
-- the per-edge Signal-to-PhoneBox history bridge and historical chart;
-- a live-tested PhoneBox installation across the supported execution surfaces;
+- the per-host same-OS-user Signal companion and PhoneBox historical chart (the primary user-facing deliverable);
+- a live-tested PhoneBox installation across the supported execution surfaces, including 0.11.8's local-peer account restriction;
 - a public Signal licence and a tagged redistributable integration release;
 - PhoneBox's Community add-ons table entry.
 
 Track the backend foundation in [Signal issue #23](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/23), the architecture decision in [ADR 0001](../adr/0001-relay-postgresql-multi-team.md), and the existing PhoneBox contract in [docs/PHONEBOX.md](../PHONEBOX.md).
 
-## 8. References
+## 8. Operational compatibility note — PhoneBox 0.11.8
+
+PhoneBox Agent 0.11.8 is the latest release checked on 2026-12-19. Its release notes and upstream PR #2067 add local-peer checks on Windows and Linux, refusing loopback clients owned by another OS account. The Signal implementation remains pinned to 0.11.7 until 0.11.8 has been tested live; source review alone is not a compatibility test.
+
+This has an architectural consequence, not just a version bump: the local reader and local history publisher must be a per-host companion running under PhoneBox Agent's account. The central Relay remains remote and TLS-authenticated. Never expose the PhoneBox local port, run a workaround as another user, proxy the Agent API to the network, or weaken the upstream local-peer protection.
+
+References: [PhoneBox 0.11.8 release](https://github.com/ersinkoc/phonebox/releases/tag/v0.11.8), [upstream LocalPeer hardening PR #2067](https://github.com/ersinkoc/phonebox/pull/2067).
+
+## 9. References
 
 - [PhoneBox maintainer's answer in issue #1993](https://github.com/ersinkoc/phonebox/issues/1993#issuecomment-7840450007)
 - [PhoneBox integration guide](https://github.com/ersinkoc/phonebox/blob/main/docs/INTEGRATION-GUIDE.md)
