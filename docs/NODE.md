@@ -4,7 +4,7 @@ This is the runnable Node path. `watch-phonebox` polls the local PhoneBox Agent 
 
 ## Requirements
 
-- Go 1.27.4.
+- Go 1.27.5 (native `darwin/arm64` is supported).
 - PhoneBox Agent running on the same computer, listening on loopback.
 - The explicit compatibility allow-list is exactly PhoneBox Agent 0.11.7. It has been source-inspected but not live-certified. PhoneBox Agent 0.11.8 was released on 2026-12-19 and is not yet admitted by Signal pending installed-Agent tests and sanitized fixtures.
 - On Windows/Linux Agent 0.11.8, local requests from another OS account are refused. The Node/companion must run as the same OS user as PhoneBox Agent; do not use a separate Relay service account to read or push to the local Agent.
