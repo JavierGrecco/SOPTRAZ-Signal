@@ -100,7 +100,7 @@ Implemented in `internal/relay`:
 - bounded in-memory replay-ordering primitive for tests;
 - single-process file-backed replay checkpoint with an exclusive lock and restart-recovery tests;
 - file-backed Node credential lifecycle with one-time 256-bit tokens, SHA-256 verifiers, rotation/revocation and constant-time authentication checks;
-- the local credential registry, which verifies per-node bearer tokens; URL/path/envelope identity binding is pending in the HTTP handler.
+- the TLS ingest handler, which binds the verified credential identity to the URL path, batch envelope and each observation identity before state mutation.
 
 Implemented in `internal/relay` (additional state-store work):
 - combined single-process `signal.relay-state.v1` snapshot containing session/sequence replay position, relay receive time and up to 256 latest observations per device;
@@ -111,12 +111,12 @@ Implemented in `internal/relay` (additional state-store work):
 The TLS ingest handler uses this combined snapshot through `FileRelayStateStore.Accept`, so the replay position and latest observation set are committed together before a success acknowledgement. It remains a one-process file store; do not wire separate `FileReplayGuard` state into ingress and assume that would be atomic with the observations.
 
 Still required before production or multi-node deployment:
-- certificate provisioning/trust rotation runbook and live multi-node end-to-end validation;
+- live deployment validation with Nodes on separate physical hosts, including real DNS/network/firewall paths and certificate trust distribution (the local two-Node TLS integration test is not a substitute);
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - durable multi-instance credential/replay/latest-state backend and stale/offline derivation;
 - a persistent Node-side offline queue and delivery across process restarts (the initial sender retries briefly and reattempts on the next polling cycle only);
-- structured redacted audit logging, service configuration and operational runbooks;
-- full security review and live multi-node end-to-end tests.
+- structured redacted audit logging, service packaging, backup/restore and incident-response procedures;
+- full security review and live multi-machine deployment validation.
 
 Do not treat the current file-backed implementation as a production/multi-instance Relay. It includes authentication, TLS and bounded rate limiting, but its local credential/state files are single-process checkpoints, not a transactional production backend. No PhoneBox webhook key or remote command interface is implemented here.
