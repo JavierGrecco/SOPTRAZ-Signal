@@ -47,6 +47,7 @@ GRANT SELECT ON signal.schema_migrations,
                 signal.node_credentials,
                 signal.devices,
                 signal.teams,
+                signal.tenant_data_policies,
                 signal.node_replay_state,
                 signal.node_ingest_batches,
                 signal.node_latest_observations,
@@ -132,7 +133,8 @@ Authorization: Bearer <that-device's Node credential>
 ```
 
 - `from` is inclusive and `to` is exclusive. Both are required RFC3339 timestamps.
-- A request may span at most 31 days; a page may contain at most 500 rows (default 250).
+- A request may span at most 31 days and must fall inside the tenant's configured history retention window; history-disabled tenants receive HTTP 403.
+- A page may contain at most 500 rows (default 250).
 - `metric` is an optional exact metric-name filter.
 - `nextCursor` is an opaque, stable keyset cursor ordered by `observed_at` and `history_id`. Pass it back with the same device and filters to retrieve the next page.
 - The route only returns the device bound to the presented Node credential. Tenant IDs are not accepted from the request. PostgreSQL enforces both tenant and device context with RLS, including a restrictive SELECT policy on history.
