@@ -48,7 +48,7 @@ The PhoneBox maintainer answered the integration design discussion in [PhoneBox 
 - The push API is the stable surface for add-ons.
 - A future Community add-on listing requires an installable public release and exact disclosures of data sent, Relay host, frequency, opt-out and tested PhoneBox versions.
 
-The initial adapter is therefore pinned to PhoneBox Agent **0.11.7 only**. This is a source-inspected allow-list, not certified compatibility: live testing against an installed 0.11.7 Agent is still pending. PhoneBox 0.11.8 was released on 2026-12-19 and is not yet validated by Signal; it remains rejected by the current allow-list. It requests `/api/info` first, extracts only `version`, and refuses every version not in its explicit allow-list before requesting `/api/state`. Other `/api/info` fields (including paths and device/ADB details) are ignored. Compatibility must be re-tested before adding another version.
+The source-reviewed allow-list contains PhoneBox Agent **0.11.7 and 0.11.8**. Neither is live-certified: installed-Agent tests and sanitized fixtures are still pending. The seven PC fields Signal reads are unchanged in 0.11.8; its newly optional battery field is ignored by Signal. It requests `/api/info` first, extracts only `version`, and refuses every version not in its explicit allow-list before requesting `/api/state`. Other `/api/info` fields (including paths and device/ADB details) are ignored. Compatibility must be re-tested before adding a future version.
 
 **Agent 0.11.8 local-peer security:** on Windows and Linux, loopback clients from a different OS account are refused. The future local input/output companion must therefore run as the same OS user as PhoneBox Agent. Do not configure a Relay service under another account to access the local Agent directly. macOS has different behaviour and needs separate live validation. Do not bypass the local-peer gate or expose the settings port to the network. See [PhoneBox 0.11.8 release](https://github.com/ersinkoc/phonebox/releases/tag/v0.11.8) and [upstream PR #2067](https://github.com/ersinkoc/phonebox/pull/2067).
 
@@ -75,7 +75,7 @@ PhoneBox's `SystemMonitor` samples on its one-second loop. `ramUsedGb` and `ramT
 
 ### Output and plugin boundary
 
-The PhoneBox-facing output should be a per-host local companion that publishes a bounded history/fleet summary to `POST /api/push/soptraz.signal.fleet` on the local Agent. On Windows/Linux Agent 0.11.8+, this companion must run under the same OS account as Agent; a differently privileged Relay service must not push directly. The declarative widget declares only:
+The current one-shot output can publish a PhoneBox-only latest summary or add an explicitly supplied SOPTRAZ report as optional context. The future PhoneBox-facing history output should be a per-host local companion that publishes a bounded history/fleet summary to `POST /api/push/soptraz.signal.fleet` on the local Agent. On Windows/Linux Agent 0.11.8+, this companion must run under the same OS account as Agent; a differently privileged Relay service must not push directly. The declarative widget declares only:
 
 ```json
 {
