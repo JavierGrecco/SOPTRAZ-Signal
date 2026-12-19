@@ -4,7 +4,7 @@
 
 - A Signal Node is trusted only as the holder of one device credential and the source adapters enabled locally.
 - The Signal Relay is the only multi-machine ingress and validates every message before aggregation.
-- PhoneBox is an optional local input/output adapter. Its keys and local API are not fleet credentials.
+- PhoneBox is the primary presentation target, but remains a separate local trust boundary. Its keys and local API are not Signal fleet credentials.
 - SOPTRAZ Field reports may contain sensitive technical evidence and stay source-owned. Signal imports only fields required for a stated correlation.
 
 ## Authentication and transport
@@ -23,13 +23,14 @@ The initial `signal.node-batch.v1` payload limits and freshness/replay ordering 
 
 - The PhoneBox adapter connects to a fixed loopback address only; it cannot be configured with a remote host or proxy.
 - It reads `GET /api/info` only to obtain the agent version. Fields such as config path, log path, ADB configuration and device lists are discarded.
-- The initial exact version pin is PhoneBox Agent `0.11.7`, source-inspected but not yet live-integration-certified. Missing or different versions are refused before `/api/state` is requested; a production support claim requires a live test.
+- The initial exact version pin is PhoneBox Agent `0.11.7`, source-inspected but not yet live-integration-certified. PhoneBox Agent `0.11.8` (released 2026-12-19) is not yet allow-listed by Signal. Missing or different versions are refused before `/api/state` is requested; a production support claim requires a live test.
+- Agent 0.11.8 on Windows and Linux refuses loopback requests from programs owned by a different OS account. The local Signal collector and publisher must run under the same OS user as PhoneBox Agent. Do not bypass LocalPeer, proxy the Agent's local settings API onto the network or weaken the upstream check. macOS needs separate validation.
 - It reads `GET /api/state` locally and extracts only the root timestamp and explicitly allow-listed scalar fields below `pc`.
 - The rest of the state envelope is discarded and never written to logs, disk or the Relay. This includes host name, events, rules, media, privacy, disk labels and other panel data.
 - Response bodies are capped, requests time out, redirects are refused and unknown state fields are not retained.
 - Signal does not read PhoneBox's `config.json`, phone key, webhook key, Home Assistant credentials or other secrets.
 - The PhoneBox phone key is used by paired phones for LAN state access; Signal does not use it. The webhook key does not authorize `/api/state`.
-- The output adapter posts one bounded aggregate key to PhoneBox on loopback. It does not modify PhoneBox settings.
+- The output adapter posts one bounded aggregate key to PhoneBox on loopback. It does not modify PhoneBox settings. The future history bridge is per-host and same-user; a central Relay running under another OS account must not post directly to the Agent.
 
 ## Data minimization
 
