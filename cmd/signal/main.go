@@ -212,7 +212,8 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		publisherDone = make(chan struct{})
 		go func() {
 			defer close(publisherDone)
-			if err := runRelayPhoneBoxPublisher(ctx, state, fleetPublisher, *phoneBoxInterval, stderr); err != nil && ctx.Err() == nil {
+			source := relayCredentialBackedFleetSource{state: state, credentials: credentials}
+			if err := runRelayPhoneBoxPublisher(ctx, source, fleetPublisher, *phoneBoxInterval, stderr); err != nil && ctx.Err() == nil {
 				_, _ = fmt.Fprintf(stderr, "configure Relay PhoneBox publisher: %v\n", err)
 			}
 		}()
