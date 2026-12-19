@@ -330,4 +330,3 @@ func TestBuildFleetSummaryWithInventoryRejectsInconsistentRegistry(t *testing.T)
 		})
 	}
 }
-
