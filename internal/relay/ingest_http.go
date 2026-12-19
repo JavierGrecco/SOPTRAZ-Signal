@@ -313,6 +313,10 @@ func (h *nodeIngestHandler) serveNodeHistory(w http.ResponseWriter, r *http.Requ
 			writeIngestError(w, http.StatusForbidden, "credential is not authorized for this device")
 		case errors.Is(err, ErrInvalidNodeHistoryQuery):
 			writeIngestError(w, http.StatusBadRequest, "invalid Node history query")
+		case errors.Is(err, ErrNodeHistoryDisabled):
+			writeIngestError(w, http.StatusForbidden, "Node history is disabled by tenant policy")
+		case errors.Is(err, ErrNodeHistoryOutsideRetention):
+			writeIngestError(w, http.StatusBadRequest, "requested history range is outside tenant retention")
 		case errors.Is(err, ErrCredentialStoreUnavailable), errors.Is(err, ErrRelayStatePersistence):
 			writeIngestError(w, http.StatusServiceUnavailable, "Relay history service is unavailable")
 		default:
