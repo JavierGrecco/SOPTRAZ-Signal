@@ -62,11 +62,12 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 
 - [ ] Implement or adopt a stable SOPTRAZ read-only telemetry export, preferably reusing Field collectors.
 - [x] Consume `soptraz.telemetry.v1` snapshot and bounded NDJSON output without coupling to SOPTRAZ internal Go packages; explicit local importer validates and emits `signal.observation.v1` records.
+- [x] Add explicit per-device verified-HTTPS Relay forwarding for an imported telemetry snapshot; NDJSON validates/emits all records locally and sends one newest complete snapshot to the Relay latest-state store.
 - [ ] Define per-platform metric semantics and coverage.
 - [ ] Align before/after baseline sessions and repeatable workload windows.
 - [ ] Expand evidence correlation only when measurements are comparable.
 
-The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements the consumer on this development branch with `signal import-soptraz-telemetry [--ndjson] <file|-> <device-id> <platform> <architecture>`; this is an explicit local import that emits validated observations to stdout, not a running telemetry service. Upstream export availability and cross-platform metric equivalence remain pending.
+The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements the consumer on this development branch with `signal import-soptraz-telemetry [--ndjson] [--relay-url ... --relay-token-file ...] <file|-> <device-id> <platform> <architecture>`. It is an explicit one-shot import; Relay forwarding requires opt-in credentials and verified HTTPS, and NDJSON sends only its latest complete snapshot because Relay is a latest-state store, not a time-series archive. It is not a continuously running telemetry service. Upstream export availability and cross-platform metric equivalence remain pending.
 
 ## M4 — Community release
 
