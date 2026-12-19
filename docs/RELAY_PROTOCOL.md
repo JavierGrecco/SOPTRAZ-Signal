@@ -1,16 +1,16 @@
 # Relay Node batch protocol
 
-Status: **implemented transport contract; no network ingress is enabled yet**.
+Status: **implemented HTTPS ingress and optional Node sender; multi-node deployment certification remains pending**.
 
-This document fixes the Node-to-Relay payload boundary. A TLS-only HTTP ingest handler and `signal relay serve` command now exist on the Relay work branch; the Node sender and multi-node deployment validation are still pending.
+This document defines the Node-to-Relay payload boundary. A TLS-only HTTP ingest handler, `signal relay serve` command and optional verified-HTTPS Node sender now exist on the Relay work branch; live multi-node deployment validation remains pending.
 
 ## Request target
 
-The planned ingress is:
+The ingress route is:
 
 `POST /v1/nodes/{deviceId}/observations`
 
-The request will use a per-node bearer credential in the `Authorization` header over a TLS connection. Credentials must never appear in a URL, body, log line or PhoneBox configuration. The path identity, envelope `deviceId` and every observation's `asset.deviceId` must match exactly.
+The request uses a per-node bearer credential in the `Authorization` header over a verified TLS connection. Credentials must never appear in a URL, body, log line or PhoneBox configuration. The path identity, envelope `deviceId` and every observation's `asset.deviceId` must match exactly.
 
 The TLS-only HTTP route and authentication middleware are implemented on the Relay work branch. They verify the bearer token, bind its device ID to the URL path and batch envelope, apply bounded rate/concurrency/body limits, and persist the combined state before acknowledging. Credential enrollment/rotation/revocation remains local CLI only; no remote admin endpoint exists. The serving process holds the exclusive credential-store lock, so operators must stop it before local credential administration and restart it to load changes.
 
@@ -111,11 +111,12 @@ Implemented in `internal/relay` (additional state-store work):
 The TLS ingest handler uses this combined snapshot through `FileRelayStateStore.Accept`, so the replay position and latest observation set are committed together before a success acknowledgement. It remains a one-process file store; do not wire separate `FileReplayGuard` state into ingress and assume that would be atomic with the observations.
 
 Still required before any network deployment:
-- TLS listener and certificate lifecycle;
-- Node sender/provisioning client, certificate trust/bootstrap procedure and live multi-machine end-to-end validation;
+- certificate provisioning/trust rotation runbook and live multi-node end-to-end validation;
+- certificate trust/bootstrap and rotation procedure, plus live multi-machine end-to-end validation;
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - durable multi-instance credential/replay/latest-state backend and stale/offline derivation;
+- a persistent Node-side offline queue and delivery across process restarts (the initial sender retries briefly and reattempts on the next polling cycle only);
 - multi-instance transactional storage and offline/stale derivation;
 - structured redacted audit logging, service configuration and operational runbooks;
 - full security review and live multi-node end-to-end tests.
