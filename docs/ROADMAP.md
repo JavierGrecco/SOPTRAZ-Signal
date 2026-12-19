@@ -59,19 +59,36 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 
 **Exit criterion:** multiple Nodes publish safely to one Relay, which renders the current fleet in one central PhoneBox instance. This is a **multi-device, single-administrative-domain** milestone, not multi-tenant isolation.
 
-## M2.5 — Multi-team Relay (planned)
+## M2.5 — Multi-team Relay (partially implemented; production gates open)
 
 Tracking issue: [#23 — tenant isolation, RBAC and transactional storage](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/23).
 
-- [ ] Introduce server-owned Tenant and Team identities; bind every enrolled device to an immutable tenant/team assignment in the credential registry.
-- [ ] Add operator/service identities and tenant/team-scoped roles (tenant admin, team admin, operator, viewer).
-- [ ] Enforce tenant scope on every fleet read, ingest, export, PhoneBox publication and credential lifecycle operation; reject cross-tenant access without leaking resource existence.
-- [ ] Replace file-backed credentials and replay/latest-state storage with a reviewed transactional shared backend (PostgreSQL candidate); preserve atomic replay sequence + snapshot commit before ACK across Relay instances.
-- [ ] Add authenticated central enrollment, rotation and revocation, audit trails, per-tenant quotas/rate limits, backup/restore and migration from the pilot file store.
-- [ ] Test two tenants with multiple teams, negative cross-tenant authorization, concurrent sends through two Relay instances and database restart/restore.
-- [ ] Complete independent security review and physical multi-Node deployment over real DNS, firewall and TLS paths.
+### Delivered on main
 
-**Exit criterion:** a tenant cannot read, change, publish or administer another tenant's devices or telemetry; multiple Relay instances share transactional state without replay/sequence regressions. Keep file-backed Relay deployments restricted to controlled single-tenant pilots until this milestone is complete.
+- [x] Introduce server-owned Tenant, Team and Device records. Each credential is bound server-side to one device and its tenant/team assignment; the payload cannot choose its tenant.
+- [x] Add PostgreSQL schema migrations, tenant Row-Level Security and a credential-hash-only lookup policy.
+- [x] Add an explicit PostgreSQL runtime mode with a dedicated least-privilege service identity; runtime does not auto-migrate or fall back to file storage.
+- [x] Commit replay position, batch ledger, observation history and latest-state projection transactionally before ACK.
+- [x] Add one-off tenant/team/device provisioning and credential rotation/revocation/list commands using a separate administration identity.
+- [x] Add bounded device self-history reads with tenant/device RLS, stable cursor pagination and tenant retention checks.
+- [x] Add one-off physical retention purge with a separate non-BYPASSRLS identity, bounded chunks and audit events.
+- [x] Add a real PostgreSQL 17 schema/RLS integration test covering two tenants, role-limited access, transactional rollback, history pagination, retention and administration.
+- [x] Enforce active tenant status on PostgreSQL ingest and device-history reads (December 19, 2026).
+
+### Still required before production multi-tenant use
+
+- [ ] Add authenticated human/operator identities (OIDC or equivalent) and enforce tenant/team roles on every administrative, history, fleet, export and PhoneBox operation. Role tables alone are not an authorization system.
+- [ ] Add tenant/team fleet inventory and operator-scoped team history APIs; the current history route is device self-history only.
+- [ ] Test two independent Relay processes concurrently writing the same device through shared PostgreSQL, including sequence/replay races, credential rotation/revocation and failover.
+- [ ] Define and test idempotency for ambiguous ACK delivery so a committed observation cannot be duplicated in historical evidence by a retry under a new session.
+- [ ] Define tenant suspension/closure semantics across ingestion, history, enrollment, administration, exports and retention; enforce them consistently.
+- [ ] Add a scheduled retention runner per tenant, bounded retry/alerting for `morePending`, quotas and per-tenant rate/storage limits.
+- [ ] Test backup/restore, disaster recovery, schema upgrade/rollback strategy and migration from the file-backed pilot. The file store contains only latest state and cannot reconstruct historical measurements.
+- [ ] Validate from at least two physical Nodes over real DNS, firewall and TLS paths.
+- [ ] Complete independent security review, particularly database role boundaries, RLS session context, tenant isolation, secrets and audit.
+- [ ] Add a tested PhoneBox historical projection/bridge only after operator authorization and bounded downsampling are in place.
+
+**Exit criterion:** no tenant can read, change, publish or administer another tenant's devices or telemetry; human operator roles are enforced; two or more Relay instances share transactional state without replay/sequence regressions or duplicate historical evidence; backup/restore and migration are proven; and independent security review is complete. Until then, PostgreSQL mode is an opt-in implementation/pilot path, not a production-readiness claim. Keep file-backed Relay deployments restricted to controlled single-process pilots.
 
 ## M3 — Continuous SOPTRAZ telemetry
 
@@ -83,7 +100,7 @@ Tracking issue: [#23 — tenant isolation, RBAC and transactional storage](https
 - [ ] Align before/after baseline sessions and repeatable workload windows.
 - [ ] Expand evidence correlation only when measurements are comparable.
 
-The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` was integrated in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), and the Signal consumer paths in [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19); both are merged into their respective `main` branches. `signal import-soptraz-telemetry` is a finite one-shot import (for NDJSON files, Relay receives only the latest complete snapshot), while `signal watch-soptraz-telemetry` consumes the live Field NDJSON pipe and forwards every validated fresh snapshot as an independent Relay batch. Both paths require explicit per-device credentials and verified HTTPS to send. The live bridge keeps bounded per-record memory and one session/sequence per process; the optional latest-snapshot outbox remains under review in draft PR #20. Stable packaged binaries are a separate release step.
+The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` was integrated in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), and the Signal consumer paths in [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19); both are merged into their respective `main` branches. `signal import-soptraz-telemetry` is a finite one-shot import (for NDJSON files, Relay receives only the latest complete snapshot), while `signal watch-soptraz-telemetry` consumes the live Field NDJSON pipe and forwards every validated fresh snapshot as an independent Relay batch. Both paths require explicit per-device credentials and verified HTTPS to send. The optional latest-snapshot outbox from PR #20 is also merged into `main`; it coalesces newer snapshots and is not a historical queue. Stable packaged binaries are a separate release step.
 
 ## M4 — Community release
 
