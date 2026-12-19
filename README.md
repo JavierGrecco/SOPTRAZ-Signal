@@ -30,7 +30,7 @@ Signal is not a replacement for either project. It must remain useful when Phone
 ```text
 Each computer
   SOPTRAZ Field reports ───────┐
-                               ├── Signal Node ──planned TLS + per-node credential──┐
+                               ├── Signal Node ──optional verified TLS + per-node credential──┐
   PhoneBox local /api/state ───┘                                                      │
                                                                                       ▼
                                                                     Signal Relay / Fleet State
@@ -89,18 +89,19 @@ go run ./cmd/signal version
 go run ./cmd/signal validate-observation examples/observation.phonebox.json
 go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
 go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --once
-# Optional remote forwarding; capture enrollment JSON through a protected file:
+go run ./cmd/signal publish-fleet --device-id device-id-01 --pc-check-report path/to/pc-check.json
+
+# On the Relay host, while relay serve is stopped, issue a per-node token:
 umask 077
 go run ./cmd/signal relay credential enroll --state-file ./relay/credentials.json --device-id device-id-01 > ./node-device-id-01.credential.json
-go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --relay-url https://relay.example:8443 --relay-token-file ./node-device-id-01.credential.json --relay-ca-bundle ./relay-ca.pem
-go run ./cmd/signal publish-fleet --device-id device-id-01 --pc-check-report path/to/pc-check.json
-go run ./cmd/signal relay credential enroll --state-file ./relay/credentials.json --device-id device-id-01
-go run ./cmd/signal relay credential list --state-file ./relay/credentials.json
 # Start TLS ingress on loopback only (default 127.0.0.1:8443):
 go run ./cmd/signal relay serve --credential-file ./relay/credentials.json --state-file ./relay/state.json --tls-cert ./tls/server.crt --tls-key ./tls/server.key
-# Remote bind requires an explicit --listen and --allow-remote opt-in, plus firewall policy.
-# rotate or revoke with the same state-file and --device-id flags
-# omit --once to keep polling until Ctrl+C
+
+# On the Node, explicitly enable verified HTTPS forwarding:
+go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --relay-url https://relay.example:8443 --relay-token-file ./node-device-id-01.credential.json --relay-ca-bundle ./relay-ca.pem
+
+# Remote Relay binding requires --listen plus --allow-remote and firewall policy.
+# Stop relay serve before local credential list/rotate/revoke commands; restart it afterwards.
 ```
 
 Credential enrollment/rotation prints the newly issued bearer token once to standard output. Capture it through a protected file or secret manager; it is not recoverable from the credential file. The Node sender has no persistent offline queue: it retries transient failures briefly and retries on the next successful polling cycle. Do not paste it into tickets, logs or chat. Stop `relay serve` before running credential administration commands because the server holds the credential-store lock; restart it afterwards. The commands are local administration only and do not start a Relay listener.
