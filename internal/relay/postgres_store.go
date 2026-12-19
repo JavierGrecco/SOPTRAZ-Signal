@@ -55,19 +55,22 @@ func (s *PostgresRelayStore) AuthenticateContext(ctx context.Context, token stri
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return "", ErrInvalidNodeCredential
+		return "", ErrCredentialStoreUnavailable
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := setPostgresLocalSetting(ctx, tx, "signal.credential_hash", hashHex); err != nil {
-		return "", ErrInvalidNodeCredential
+		return "", ErrCredentialStoreUnavailable
 	}
 	var deviceID string
 	err = tx.QueryRowContext(ctx, "SELECT device_id FROM signal.node_credentials WHERE token_hash = $1 AND revoked_at IS NULL", hash).Scan(&deviceID)
-	if err != nil || validateRelayDeviceID(deviceID) != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrInvalidNodeCredential
 	}
+	if err != nil || validateRelayDeviceID(deviceID) != nil {
+		return "", ErrCredentialStoreUnavailable
+	}
 	if err := tx.Commit(); err != nil {
-		return "", ErrInvalidNodeCredential
+		return "", ErrCredentialStoreUnavailable
 	}
 	return deviceID, nil
 }
