@@ -170,13 +170,6 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	select {
-	case h.semaphore <- struct{}{}:
-		defer func() { <-h.semaphore }()
-	default:
-		writeIngestError(w, http.StatusServiceUnavailable, "Relay is busy")
-		return
-	}
 	now := h.clock().UTC()
 	if !h.allowRequest(authenticatedDeviceID, now) {
 		w.Header().Set("Retry-After", "1")
