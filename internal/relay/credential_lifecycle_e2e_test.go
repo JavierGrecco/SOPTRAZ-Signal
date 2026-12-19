@@ -64,6 +64,7 @@ func TestNodeCredentialRotationAndRevocationAcrossTLSRestarts(t *testing.T) {
 	server, caBundle := newNodeRelayTLSTestServer(t, newHandler(credentials, state, now.Add(time.Minute)))
 	client := newClient(server.URL, caBundle, oldToken, perNodeRelayTestClock(now.Add(10*time.Second)))
 	firstSnapshot := validNodeBatch(now.Add(10 * time.Second)).Observations
+	firstSnapshot[0].ID = "before-rotation"
 	if err := client.Send(t.Context(), firstSnapshot); err != nil {
 		t.Fatalf("initial credential did not deliver over TLS: %v", err)
 	}
@@ -102,6 +103,7 @@ func TestNodeCredentialRotationAndRevocationAcrossTLSRestarts(t *testing.T) {
 	server, caBundle = newNodeRelayTLSTestServer(t, newHandler(credentials, state, now.Add(3*time.Minute)))
 	oldClient := newClient(server.URL, caBundle, oldToken, perNodeRelayTestClock(now.Add(2*time.Minute)))
 	secondSnapshot := validNodeBatch(now.Add(2 * time.Minute)).Observations
+	secondSnapshot[0].ID = "after-rotation"
 	if err := oldClient.Send(t.Context(), secondSnapshot); err == nil || !strings.Contains(err.Error(), "HTTP status 401") {
 		t.Fatalf("superseded token error = %v, want HTTP status 401", err)
 	}
@@ -138,6 +140,7 @@ func TestNodeCredentialRotationAndRevocationAcrossTLSRestarts(t *testing.T) {
 	server, caBundle = newNodeRelayTLSTestServer(t, newHandler(credentials, state, now.Add(5*time.Minute)))
 	revokedClient := newClient(server.URL, caBundle, rotatedToken, perNodeRelayTestClock(now.Add(4*time.Minute)))
 	thirdSnapshot := validNodeBatch(now.Add(4 * time.Minute)).Observations
+	thirdSnapshot[0].ID = "after-revocation"
 	if err := revokedClient.Send(t.Context(), thirdSnapshot); err == nil || !strings.Contains(err.Error(), "HTTP status 401") {
 		t.Fatalf("revoked token error = %v, want HTTP status 401", err)
 	}
@@ -148,6 +151,9 @@ func TestNodeCredentialRotationAndRevocationAcrossTLSRestarts(t *testing.T) {
 	}
 	if len(snapshot) != 1 || snapshot[0].DeviceID != "device-01" || snapshot[0].Sequence != 1 {
 		t.Fatalf("rejected revoked token mutated the persisted device state: %+v", snapshot)
+	}
+	if len(snapshot[0].Observations) != 1 || snapshot[0].Observations[0].ID != "after-rotation" {
+		t.Fatalf("revoked token changed the latest observation: %+v", snapshot[0].Observations)
 	}
 	if err := credentials.Close(); err != nil {
 		t.Fatalf("close final credential store: %v", err)
