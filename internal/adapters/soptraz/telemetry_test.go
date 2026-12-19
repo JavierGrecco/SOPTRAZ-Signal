@@ -185,6 +185,38 @@ func TestImportTelemetryNDJSONImportsEachBoundedSnapshot(t *testing.T) {
 	}
 }
 
+func TestImportTelemetryNDJSONBatchesKeepSnapshotBoundariesAndRejectTimeRegression(t *testing.T) {
+	first := strings.Join(strings.Fields(telemetryV1Fixture), " ")
+	second := strings.ReplaceAll(first, "2026-12-19T12:00:00Z", "2026-12-19T12:00:10Z")
+	second = strings.Replace(second, `"value":60.5,"unit":"percent"`, `"value":70.5,"unit":"percent"`, 1)
+
+	batches, err := ImportTelemetryNDJSONBatches(strings.NewReader(first+"\n"+second+"\n"), "device-batches", "linux", "amd64")
+	if err != nil {
+		t.Fatalf("ImportTelemetryNDJSONBatches() error = %v", err)
+	}
+	if len(batches) != 2 {
+		t.Fatalf("snapshot batches = %d, want 2", len(batches))
+	}
+	for index, batch := range batches {
+		if len(batch) != TelemetryV1MetricCount {
+			t.Fatalf("batch %d observations = %d, want %d", index, len(batch), TelemetryV1MetricCount)
+		}
+		for _, observation := range batch {
+			if err := observation.Validate(); err != nil {
+				t.Fatalf("batch %d observation is invalid: %v", index, err)
+			}
+		}
+	}
+	if got := string(findTelemetryValue(t, batches[1], "system.memory.used_percent")); got != "70.5" {
+		t.Fatalf("latest memory percentage = %s, want 70.5", got)
+	}
+
+	regressed := strings.ReplaceAll(second, "2026-12-19T12:00:10Z", "2026-12-19T11:59:59Z")
+	if _, err := ImportTelemetryNDJSONBatches(strings.NewReader(second+"\n"+regressed+"\n"), "device-batches", "linux", "amd64"); err == nil {
+		t.Fatal("expected generated_at regression to be rejected")
+	}
+}
+
 func TestImportTelemetryNDJSONRejectsBlankLongAndExcessiveStreams(t *testing.T) {
 	if _, err := ImportTelemetryNDJSON(strings.NewReader(strings.Join(strings.Fields(telemetryV1Fixture), " ")+"\n\n"), "device-06", "linux", "amd64"); err == nil {
 		t.Fatal("expected blank NDJSON record to be rejected")
