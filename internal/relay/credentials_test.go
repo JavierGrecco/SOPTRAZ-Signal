@@ -282,3 +282,17 @@ func TestFileCredentialStoreCloseIsIdempotent(t *testing.T) {
 		t.Fatal("List() succeeded after Close()")
 	}
 }
+
+func TestFileCredentialStoreRejectsNonURLSafeDeviceIDs(t *testing.T) {
+	store, err := OpenFileCredentialStore(filepath.Join(t.TempDir(), "credentials.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	for _, deviceID := range []string{"../other", "device/name", "device name", "-leading", "máquina"} {
+		if _, err := store.Enroll(deviceID, now); err == nil {
+			t.Errorf("Enroll() accepted unsafe device ID %q", deviceID)
+		}
+	}
+}
