@@ -1,11 +1,12 @@
 package relay
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
+	"io"
 	"net/url"
 	"strconv"
 	"strings"
@@ -40,12 +41,12 @@ type NodeHistoryObservation struct {
 }
 
 type NodeHistoryPage struct {
-	DeviceID    string                   `json:"deviceId"`
-	From        time.Time                `json:"from"`
-	To          time.Time                `json:"to"`
-	MetricName  string                   `json:"metric,omitempty"`
-	Observations []NodeHistoryObservation `json:"observations"`
-	NextCursor  string                   `json:"nextCursor,omitempty"`
+	DeviceID     string                    `json:"deviceId"`
+	From         time.Time                 `json:"from"`
+	To           time.Time                 `json:"to"`
+	MetricName   string                    `json:"metric,omitempty"`
+	Observations []NodeHistoryObservation  `json:"observations"`
+	NextCursor   string                    `json:"nextCursor,omitempty"`
 }
 
 // NodeHistoryQuerier exposes only the history belonging to the bearer
@@ -216,10 +217,10 @@ func decodeNodeHistoryCursor(encoded string) (nodeHistoryCursor, error) {
 		return nodeHistoryCursor{}, fmt.Errorf("%w: cursor payload is invalid", ErrInvalidNodeHistoryQuery)
 	}
 	var trailing any
-	if err := decoder.Decode(&trailing); err == nil {
+	if err := decoder.Decode(&trailing); err != io.EOF {
 		return nodeHistoryCursor{}, fmt.Errorf("%w: cursor has trailing data", ErrInvalidNodeHistoryQuery)
 	}
-	if !isCanonicalPostgresUUID(cursor.HistoryID) || cursor.DeviceID == "" ||
+	if validateRelayDeviceID(cursor.DeviceID) != nil || !isCanonicalPostgresUUID(cursor.HistoryID) ||
 		cursor.From.IsZero() || cursor.To.IsZero() || cursor.ObservedAt.IsZero() {
 		return nodeHistoryCursor{}, fmt.Errorf("%w: cursor payload is incomplete", ErrInvalidNodeHistoryQuery)
 	}
