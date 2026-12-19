@@ -385,12 +385,12 @@ func TestRelayServeCLIRequiresCredentialStateAndTLSFiles(t *testing.T) {
 }
 
 func TestRelayListenAddressRequiresLoopbackUnlessOptedIn(t *testing.T) {
-	for _, address := range []string{"127.0.0.1:8443", "[::1]:8443", "localhost:8443"} {
+	for _, address := range []string{"127.0.0.1:8443", "[::1]:8443"} {
 		if !isLoopbackRelayListenAddress(address) {
 			t.Errorf("%q should be recognized as loopback", address)
 		}
 	}
-	for _, address := range []string{"0.0.0.0:8443", "[::]:8443", "192.0.2.10:8443", "relay.internal:8443", "not-an-address"} {
+	for _, address := range []string{"0.0.0.0:8443", "[::]:8443", "192.0.2.10:8443", "relay.internal:8443", "localhost:8443", "not-an-address"} {
 		if isLoopbackRelayListenAddress(address) {
 			t.Errorf("%q should not be recognized as loopback", address)
 		}
