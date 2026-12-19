@@ -2,6 +2,8 @@
 
 ## SOPTRAZ Field
 
+SOPTRAZ Field is an **optional external enrichment source** for the PhoneBox-first Signal product. It contributes deeper, source-specific diagnostics when a technician requests them; it is not required for PhoneBox metric history, Relay ingestion or the PhoneBox widget.
+
 ### What exists today
 
 The current `main` branch exposes one-shot commands such as:
@@ -46,7 +48,9 @@ The PhoneBox maintainer answered the integration design discussion in [PhoneBox 
 - The push API is the stable surface for add-ons.
 - A future Community add-on listing requires an installable public release and exact disclosures of data sent, Relay host, frequency, opt-out and tested PhoneBox versions.
 
-The initial adapter is therefore pinned to the source-inspected PhoneBox Agent version **0.11.7**. This is a conservative version gate, not a claim of certified compatibility: live testing against an installed 0.11.7 agent is still pending. It requests `/api/info` first, extracts only `version`, and refuses every version not in its explicit allow-list before requesting `/api/state`. Other `/api/info` fields (including paths and device/ADB details) are ignored. Compatibility must be re-tested before adding another version.
+The initial adapter is therefore pinned to PhoneBox Agent **0.11.7 only**. This is a source-inspected allow-list, not certified compatibility: live testing against an installed 0.11.7 Agent is still pending. PhoneBox 0.11.8 was released on 2026-12-19 and is not yet validated by Signal; it remains rejected by the current allow-list. It requests `/api/info` first, extracts only `version`, and refuses every version not in its explicit allow-list before requesting `/api/state`. Other `/api/info` fields (including paths and device/ADB details) are ignored. Compatibility must be re-tested before adding another version.
+
+**Agent 0.11.8 local-peer security:** on Windows and Linux, loopback clients from a different OS account are refused. The future local input/output companion must therefore run as the same OS user as PhoneBox Agent. Do not configure a Relay service under another account to access the local Agent directly. macOS has different behaviour and needs separate live validation. Do not bypass the local-peer gate or expose the settings port to the network. See [PhoneBox 0.11.8 release](https://github.com/ersinkoc/phonebox/releases/tag/v0.11.8) and [upstream PR #2067](https://github.com/ersinkoc/phonebox/pull/2067).
 
 ### Local input
 
@@ -71,7 +75,7 @@ PhoneBox's `SystemMonitor` samples on its one-second loop. `ramUsedGb` and `ramT
 
 ### Output and plugin boundary
 
-The Relay publishes a bounded fleet summary to `POST /api/push/soptraz.signal.fleet` on the PhoneBox agent running on the same host. The declarative widget declares only:
+The PhoneBox-facing output should be a per-host local companion that publishes a bounded history/fleet summary to `POST /api/push/soptraz.signal.fleet` on the local Agent. On Windows/Linux Agent 0.11.8+, this companion must run under the same OS account as Agent; a differently privileged Relay service must not push directly. The declarative widget declares only:
 
 ```json
 {
