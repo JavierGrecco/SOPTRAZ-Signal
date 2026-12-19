@@ -109,7 +109,7 @@ The Relay publishes once at startup and refreshes on each interval, even when No
 
 A failed PhoneBox request is logged to stderr and retried at the next interval using the latest Relay snapshot; there is no queue of historical summaries. Keep the PhoneBox Agent on the Relay host and ensure the widget is installed separately. Agent 0.11.7 live compatibility remains unverified; a successful HTTP push in a local test is not an end-to-end PhoneBox/widget certification.
 
-The summary includes devices that have delivered at least one Node batch. A credential enrolled but never seen by the Relay is not yet represented; an inventory registry is still needed for that case.
+The summary joins the local credential registry with the latest Relay state. Every active enrolled device is included: a device that has never delivered a Node batch appears as `unknown`, with `lastSeen: null` and empty metric/finding arrays. Revoked credential records remain as administrative tombstones but are excluded from the current fleet summary. Inventory is read-only and is not persisted into the observation-state file.
 
 ## 6. Verify the deployment
 
