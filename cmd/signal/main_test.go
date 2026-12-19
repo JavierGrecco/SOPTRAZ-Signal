@@ -374,9 +374,9 @@ func TestRelayServePhoneBoxPublisherIsOptInAndIntervalBounded(t *testing.T) {
 		"--tls-key", filepath.Join(t.TempDir(), "server.key"),
 	}
 	tests := []struct {
-		name       string
-		extra      []string
-		wantError  string
+		name      string
+		extra     []string
+		wantError string
 	}{
 		{
 			name:      "custom port requires opt-in",
