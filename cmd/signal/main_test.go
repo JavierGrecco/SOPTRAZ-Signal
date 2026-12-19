@@ -420,7 +420,7 @@ func TestRelayServeCLIRequiresExplicitRemoteBindingOptIn(t *testing.T) {
 func TestLoadNodeRelayTokenFileReadsRawAndEnrollmentJSON(t *testing.T) {
 	token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, relay.NodeCredentialBytes))
 	for name, contents := range map[string]string{
-		"raw": token + "\\n",
+		"raw": token + "\n",
 		"enrollment JSON": "{\"deviceId\":\"device-01\",\"generation\":1,\"credential\":\"" + token + "\",\"notice\":\"shown once\"}\\n",
 	} {
 		t.Run(name, func(t *testing.T) {
