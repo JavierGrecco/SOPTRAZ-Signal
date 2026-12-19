@@ -84,7 +84,7 @@ signal watch-phonebox \
 
 For a publicly trusted server certificate, omit `--relay-ca-bundle`. The Relay URL must be an HTTPS origin without a path, query or embedded credentials. The Node token is sent only in the Authorization header. Redirects and environment/system HTTP proxies are disabled.
 
-Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-file` are supplied. The local NDJSON frame is still written before forwarding. Continuous mode retries transient failures briefly and then tries the current snapshot at the next poll; there is no persistent offline queue or historical backlog across restarts.
+Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-file` are supplied. The local NDJSON frame is still written before forwarding. Continuous mode retries transient failures briefly and then tries the current snapshot at the next poll. With the optional `--relay-outbox-file`, a protected per-Node file retains only the latest complete snapshot until a valid ACK; newer polls replace older pending data. Without that flag, outages create gaps. See [Durable Node outbox](NODE_OUTBOX.md).
 
 ### SOPTRAZ Field telemetry v1 (separate one-shot import)
 
@@ -128,7 +128,7 @@ soptraz telemetry watch --interval 10s --format ndjson |
     workstation-01 linux amd64
 ```
 
-`watch-soptraz-telemetry` reads one complete snapshot at a time from stdin, emits its validated observation batch locally, and forwards every fresh sample as an independent Relay batch. One process keeps a single session and strictly increasing sequence across those batches. Relay forwarding is capped at one request per second (Field's minimum watch interval is 10 seconds), requires the same per-device credential and verified TLS, and stops on malformed input, stale/future measurements or a failed bounded send. The pipe does not create an offline queue; after restart the Node starts a new Relay session and only new samples are delivered. Ctrl+C stops the pipeline. Without Relay flags, the command only converts the incoming stream locally and performs no network I/O.
+`watch-soptraz-telemetry` reads one complete snapshot at a time from stdin, emits its validated observation batch locally, and forwards every fresh sample as an independent Relay batch. One process keeps a single session and strictly increasing sequence across those batches. Relay forwarding is capped at one request per second (Field's minimum watch interval is 10 seconds), requires the same per-device credential and verified TLS, and stops on malformed input or stale/future measurements. A failed bounded send stops the stream unless `--relay-outbox-file` is configured; with it, the latest snapshot remains durable locally, newer samples replace it while disconnected, and a valid ACK clears it. The pipe does not create a time-series history. Ctrl+C stops the pipeline. Without Relay flags, the command only converts the incoming stream locally and performs no network I/O.
 
 Do not substitute repeated `pc-check --json` diagnostics for this telemetry exporter. The exporter is intentionally a separate read-only contract and excludes diagnostic findings and detailed process data.
 
@@ -239,7 +239,7 @@ The Node trust bundle is additive to system roots. Keep private CA keys under th
 - Keep the Relay credential registry and observation state private and backed up according to the pilot's data-retention policy. State contains telemetry and replay positions; credentials contain verifiers and device metadata.
 - Do not share the same file paths between credential and observation state stores.
 - Do not run two Relay instances against these files or use a shared network filesystem.
-- There is no persistent Node delivery queue. Gaps during outages are expected and are not backfilled.
+- The optional Node outbox retains only the latest complete snapshot per device on local disk; it is bounded, single-process and at-least-once, not a time-series/history queue. It is in draft PR #20 and is not yet present in `main` or released binaries. Gaps can still occur before the next sample and without the outbox; older pending samples are intentionally coalesced. See [Durable Node outbox](NODE_OUTBOX.md).
 - A Relay restart reloads the file-backed state and credentials, but an interrupted or unclean shutdown may require lock-file inspection.
 - There is no remote enrollment, rotation or revocation endpoint, no remote command API and no automatic SOPTRAZ diagnostic execution.
 - PhoneBox Agent 0.11.7 live compatibility and two-physical-Node validation remain separate release gates.
