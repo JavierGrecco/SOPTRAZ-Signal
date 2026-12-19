@@ -246,3 +246,88 @@ func TestBuildFleetSummaryRejectsTooManyMetrics(t *testing.T) {
 		t.Fatal("BuildFleetSummary() accepted more than 64 metrics")
 	}
 }
+
+func TestBuildFleetSummaryWithInventoryIncludesNeverSeenAndExcludesRevoked(t *testing.T) {
+	generatedAt := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	observedAt := generatedAt.Add(-20 * time.Second)
+	activeObservation := fleetProjectionObservation(
+		"node-active", "obs-active", "system.cpu.utilization", "42",
+		model.AvailabilityAvailable, observedAt,
+	)
+	revokedLastSeen := generatedAt.Add(-time.Second)
+	states := []RelayNodeState{
+		fleetProjectionState("node-active", revokedLastSeen, activeObservation),
+		fleetProjectionState("node-revoked", revokedLastSeen),
+	}
+	issuedAt := generatedAt.Add(-time.Hour)
+	revokedAt := generatedAt.Add(-time.Minute)
+	inventory := []CredentialInfo{
+		{DeviceID: "node-active", Generation: 1, IssuedAt: issuedAt},
+		{DeviceID: "node-never-seen", Generation: 1, IssuedAt: issuedAt},
+		{DeviceID: "node-revoked", Generation: 1, IssuedAt: issuedAt, RevokedAt: &revokedAt},
+	}
+
+	summary, err := BuildFleetSummaryWithInventory(states, inventory, generatedAt, DefaultFleetFreshnessPolicy())
+	if err != nil {
+		t.Fatalf("BuildFleetSummaryWithInventory() error = %v", err)
+	}
+	if err := summary.Validate(); err != nil {
+		t.Fatalf("derived fleet summary is invalid: %v", err)
+	}
+	if len(summary.Nodes) != 2 {
+		t.Fatalf("fleet nodes = %d, want 2 (revoked node excluded): %+v", len(summary.Nodes), summary.Nodes)
+	}
+	neverSeen := summary.Nodes[0]
+	if neverSeen.DeviceID != "node-never-seen" || neverSeen.Status != model.FleetNodeUnknown ||
+		neverSeen.LastSeen != nil || len(neverSeen.Metrics) != 0 || len(neverSeen.Findings) != 0 {
+		t.Fatalf("never-seen enrolled device was not represented as empty unknown: %+v", neverSeen)
+	}
+	active := summary.Nodes[1]
+	if active.DeviceID != "node-active" || active.Status != model.FleetNodeOnline ||
+		len(active.Metrics) != 1 || string(active.Metrics[0].Value) != "42" ||
+		!active.Metrics[0].ObservedAt.Equal(observedAt) {
+		t.Fatalf("active device state/value/timestamp changed: %+v", active)
+	}
+}
+
+func TestBuildFleetSummaryWithInventoryRejectsInconsistentRegistry(t *testing.T) {
+	generatedAt := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	issuedAt := generatedAt.Add(-time.Hour)
+	validCredential := CredentialInfo{DeviceID: "node-01", Generation: 1, IssuedAt: issuedAt}
+	tests := []struct {
+		name      string
+		states    []RelayNodeState
+		inventory []CredentialInfo
+	}{
+		{
+			name:      "state without credential",
+			states:    []RelayNodeState{fleetProjectionState("node-01", generatedAt)},
+			inventory: nil,
+		},
+		{
+			name:      "duplicate credential",
+			inventory: []CredentialInfo{validCredential, validCredential},
+		},
+		{
+			name: "invalid credential generation",
+			inventory: []CredentialInfo{{
+				DeviceID: "node-01", Generation: 0, IssuedAt: issuedAt,
+			}},
+		},
+		{
+			name: "revocation before issue",
+			inventory: []CredentialInfo{{
+				DeviceID: "node-01", Generation: 1, IssuedAt: issuedAt,
+				RevokedAt: func() *time.Time { value := issuedAt.Add(-time.Second); return &value }(),
+			}},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := BuildFleetSummaryWithInventory(test.states, test.inventory, generatedAt, DefaultFleetFreshnessPolicy()); err == nil {
+				t.Fatal("BuildFleetSummaryWithInventory() succeeded, want an error")
+			}
+		})
+	}
+}
+
