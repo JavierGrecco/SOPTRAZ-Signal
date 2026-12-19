@@ -107,7 +107,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func runRelay(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres> ...")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres|retention> ...")
 		return 2
 	}
 	switch args[0] {
