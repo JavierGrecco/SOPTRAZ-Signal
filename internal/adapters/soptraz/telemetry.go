@@ -19,10 +19,10 @@ import (
 
 const (
 	TelemetrySchemaV1         = "soptraz.telemetry.v1"
-	MaxTelemetrySnapshotBytes     = 64 * 1024
-	MaxTelemetryNDJSONBytes       = 2 * 1024 * 1024
-	MaxTelemetryNDJSONRecords     = 256
-	TelemetryAdapterVersion       = "0.1.0"
+	MaxTelemetrySnapshotBytes = 64 * 1024
+	MaxTelemetryNDJSONBytes   = 2 * 1024 * 1024
+	MaxTelemetryNDJSONRecords = 256
+	TelemetryAdapterVersion   = "0.1.0"
 )
 
 type telemetrySnapshot struct {
