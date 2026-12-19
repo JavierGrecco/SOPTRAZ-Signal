@@ -113,8 +113,8 @@ func TestDurableNodeRelaySenderRetainsUntilAcknowledged(t *testing.T) {
 	sender := &outboxTestSender{err: errors.New("Relay unavailable")}
 	durable := NewDurableNodeRelaySender(sender, outbox)
 	snapshot := outboxTestSnapshot("device-01", time.Now().UTC(), "42")
-	if err := durable.Send(context.Background(), snapshot); err == nil {
-		t.Fatal("Send() succeeded while Relay sender failed")
+	if err := durable.Send(context.Background(), snapshot); !errors.Is(err, ErrNodeRelayDeliveryPending) {
+		t.Fatalf("Send() error = %v, want ErrNodeRelayDeliveryPending when Relay is unavailable", err)
 	}
 	pending, exists, err := outbox.Pending()
 	if err != nil || !exists {
@@ -229,5 +229,27 @@ func TestFileNodeOutboxExclusiveLockAndPrivatePermissions(t *testing.T) {
 	pending, exists, err := reopened.Pending()
 	if err != nil || !exists || len(pending) != 1 {
 		t.Fatalf("reopened pending snapshot = (%d, %v, %v), want one snapshot", len(pending), exists, err)
+	}
+}
+
+func TestDurableNodeRelaySenderDoesNotClassifyPersistenceErrorsAsPending(t *testing.T) {
+	outbox, err := OpenFileNodeOutbox(filepath.Join(t.TempDir(), "outbox.json"), "device-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = outbox.Close() }()
+	sender := &outboxTestSender{}
+	durable := NewDurableNodeRelaySender(sender, outbox)
+
+	invalid := outboxTestSnapshot("device-02", time.Now().UTC(), "99")
+	err = durable.Send(context.Background(), invalid)
+	if err == nil {
+		t.Fatal("Send() accepted a snapshot belonging to another device")
+	}
+	if errors.Is(err, ErrNodeRelayDeliveryPending) {
+		t.Fatalf("persistence validation failure was misclassified as a network outage: %v", err)
+	}
+	if sender.calls != 0 {
+		t.Fatalf("Relay sender was called %d times for an invalid snapshot", sender.calls)
 	}
 }
