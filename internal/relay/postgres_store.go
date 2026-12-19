@@ -118,7 +118,6 @@ func (s *PostgresRelayStore) AcceptAuthenticated(ctx context.Context, token, exp
 	return nil
 }
 
-
 const postgresNodeCredentialLockSeed = int64(0x5349474e414c)
 
 func lockPostgresNodeCredential(ctx context.Context, tx *sql.Tx, tenantID, deviceID string) error {
