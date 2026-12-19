@@ -42,7 +42,9 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [ ] Add a remote/central administrative enrollment workflow; current credential lifecycle commands are local-only.
 - [x] Add a combined single-process state snapshot that atomically persists replay position and latest observations together; tests cover restart recovery and replay rejection.
 - [ ] Wire the combined state store into authenticated TLS ingress and use reviewed transactional storage for production/multi-instance deployments.
-- [ ] Add per-node schema, size, rate, freshness, sequence and replay enforcement.
+- [x] Add per-node schema, size, rate, freshness, sequence and replay enforcement with bounded concurrency and payload handling.
+- [ ] Add a Node sender with TLS server certificate verification, retry/backoff and bounded local queueing.
+- [ ] Add certificate provisioning/trust rotation and live multi-node end-to-end validation.
 - [ ] Track last-seen and stale/offline states without converting missing data to zero.
 - [ ] Aggregate several devices and expose a fleet summary.
 - [ ] Keep PhoneBox output on loopback at the Relay host.
