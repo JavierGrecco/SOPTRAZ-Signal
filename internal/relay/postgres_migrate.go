@@ -19,8 +19,8 @@ const (
 	PostgresSchemaVersion       = 1
 	DefaultPostgresMaxOpenConns = 20
 	DefaultPostgresMaxIdleConns = 5
-	postgresMigrationLockID    = int64(0x5349474e414c)
-	postgresMigrationMarker    = "-- signal-migration-statement"
+	postgresMigrationLockID     = int64(0x5349474e414c)
+	postgresMigrationMarker     = "-- signal-migration-statement"
 )
 
 var (
