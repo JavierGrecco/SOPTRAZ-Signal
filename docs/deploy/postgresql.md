@@ -100,6 +100,37 @@ signal relay admin device enroll --tenant-id <tenant-uuid> --team-id <team-uuid>
 
 The enrollment response prints the bearer credential once; place it in the Node's protected token file/secret manager. Do not paste it into issues, chat, shell history or logs. To replace or invalidate a device token, use `signal relay admin credential rotate` or `revoke`. Use `list` to inspect generation and revocation metadata; it never returns token material. The old file-store `signal relay credential` commands remain separate and are not used by PostgreSQL mode.
 
+### Retention maintenance identity
+
+Physical retention uses a third, separate `SIGNAL_RETENTION_DATABASE_URL`. Unlike the one-off admin identity, the retention role does **not** have `BYPASSRLS`; it sets a tenant scope, enumerates that tenant's devices, then binds `signal.device_id` for each bounded purge transaction. The restrictive history SELECT policy remains active.
+
+```sql
+CREATE ROLE signal_retention LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT CONNECT ON DATABASE signal TO signal_retention;
+GRANT USAGE ON SCHEMA signal TO signal_retention;
+
+GRANT SELECT ON signal.tenant_data_policies,
+                signal.devices,
+                signal.node_observation_history,
+                signal.node_ingest_batches
+TO signal_retention;
+GRANT DELETE ON signal.node_observation_history,
+                signal.node_ingest_batches
+TO signal_retention;
+GRANT INSERT ON signal.audit_events TO signal_retention;
+```
+
+The role cannot read or alter credentials, latest state, replay position or administrative identities. It cannot change retention policies or execute DDL. Store its password in a protected scheduler secret, not a checked-in file.
+
+Run a bounded purge for each tenant from a scheduled maintenance job:
+
+```sh
+export SIGNAL_RETENTION_DATABASE_URL='postgres://signal_retention:REDACTED@localhost:5432/signal?sslmode=disable'
+signal relay retention purge --tenant-id <tenant-uuid> --batch-size 1000 --max-batches 100
+```
+
+Each transaction deletes at most `batch-size` expired observations for one device, removes an ingest-batch ledger row only after its final historical observation is gone, and records an audit event. A run is bounded to `batch-size × max-batches` observations; `morePending: true` means the scheduler should invoke another run. Latest observations and replay state are never deleted. Retention is calculated from `observed_at`, so late-arriving old samples are eligible for purge immediately.
+
 ## Tenant isolation contract
 
 Tenant-owned tables enable and force PostgreSQL Row-Level Security. Each tenant transaction must set its own tenant identity inside that transaction before accessing data:
