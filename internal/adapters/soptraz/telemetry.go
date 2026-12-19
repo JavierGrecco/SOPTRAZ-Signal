@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	TelemetrySchemaV1             = "soptraz.telemetry.v1"
+	TelemetrySchemaV1         = "soptraz.telemetry.v1"
 	MaxTelemetrySnapshotBytes     = 64 * 1024
 	MaxTelemetryNDJSONBytes       = 2 * 1024 * 1024
 	MaxTelemetryNDJSONRecords     = 256
