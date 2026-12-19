@@ -1,6 +1,6 @@
 # Local Signal Node
 
-This is the runnable Node path. `watch-phonebox` polls the local PhoneBox Agent and emits validated Observation snapshots. By default, it only writes local NDJSON; optional verified HTTPS forwarding is enabled only when `--relay-url` and `--relay-token-file` are supplied. `publish-fleet` performs one explicit local publish after importing a supplied SOPTRAZ report. Neither command executes SOPTRAZ or persists telemetry history to disk.
+This is the runnable Node path. `watch-phonebox` polls the local PhoneBox Agent and emits validated Observation snapshots. By default, it only writes local NDJSON; optional verified HTTPS forwarding is enabled only when `--relay-url` and `--relay-token-file` are supplied. `publish-fleet` performs one explicit local publish after importing a supplied SOPTRAZ report. `import-soptraz-telemetry` is a separate one-shot adapter for the small `soptraz.telemetry.v1` Field export; it can optionally forward the newest complete snapshot to Relay. None of these commands executes a SOPTRAZ diagnostic or maintains a durable telemetry history.
 
 ## Requirements
 
@@ -61,6 +61,40 @@ The Node continues to emit local NDJSON while forwarding. Collection/write error
 
 For Relay-side certificate provisioning, remote listener setup, per-Node enrollment, and credential/TLS rotation, follow the [Relay deployment and rotation runbook](RELAY_DEPLOYMENT.md). The repository also includes a deterministic local two-Node TLS integration test; it does not replace validation from two physical machines.
 
+## SOPTRAZ Field telemetry v1
+
+This path consumes the separate, low-impact `soptraz.telemetry.v1` export. It is not the `pc-check --json` diagnostic and does not launch SOPTRAZ. The exporter command is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151); the Signal importer is proposed in [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19). Both are still open and unmerged, so these commands are available only in builds from their respective development branches, not in a released stable binary.
+
+Create one snapshot on the computer being measured:
+
+```sh
+soptraz telemetry snapshot --json > telemetry-snapshot.json
+```
+
+For a finite sampling window, record NDJSON and stop the watcher with Ctrl+C before importing:
+
+```sh
+soptraz telemetry watch --interval 10s --format ndjson > telemetry.ndjson
+# after stopping the watch:
+signal import-soptraz-telemetry --ndjson telemetry.ndjson workstation-01 linux amd64
+```
+
+The simplest one-shot path can pipe a fresh snapshot directly into Signal on the same computer. Add Relay flags only when that Node should transmit to the configured Relay:
+
+```sh
+soptraz telemetry snapshot --json | signal import-soptraz-telemetry \\
+  --relay-url https://relay.example.internal:8443 \\
+  --relay-token-file ./workstation-01.credential.json \\
+  --relay-ca-bundle ./relay-ca.pem \\
+  - workstation-01 linux amd64
+```
+
+For a publicly trusted Relay certificate, omit `--relay-ca-bundle`. Without both `--relay-url` and `--relay-token-file`, the importer performs no network I/O. The token must be the credential for this exact device ID; use the regular non-symlink file and permissions described above (0600 on Unix, restrictive ACLs on Windows). It never uses PhoneBox credentials.
+
+The device ID, platform and architecture are explicit positional arguments and must describe the source computer that produced the snapshot, not a different machine that happens to run the importer. Do not infer or reuse identity labels without checking your asset inventory.
+
+For an NDJSON file, Signal validates the complete bounded stream first (maximum 2 MiB and 256 records), preserves every sample locally, and forwards only its final complete snapshot because Relay stores latest state rather than time-series history. Forwarding requires every metric to be fresh (no more than 5 minutes old and no more than 30 seconds in the future). If the final sample is stale or future-dated, local output is still written, Relay forwarding is skipped and the command exits non-zero. This importer reads a finite file or stdin; it is not a long-running bridge that tails `telemetry watch`, keeps history or queues data across restarts.
+
 ## One-shot local fleet publish
 
 With PhoneBox Agent 0.11.7 running on the same computer and a SOPTRAZ report generated separately, run:
@@ -71,7 +105,7 @@ Use `--pc-check-report -` to read the explicitly supplied report from stdin. Opt
 
 The match is an operator-supplied identity label plus platform/architecture consistency; it is not cryptographic proof of physical device identity. The report remains a one-shot snapshot with its own observation timestamp. The generated finding is only `diagnostic-context`, `single-source`, unknown severity and not-rated confidence. It does not compare PhoneBox and SOPTRAZ memory readings, claim corroboration or infer a cause. No SOPTRAZ diagnostic is launched by Signal.
 
-The Node can now optionally forward snapshots to the TLS Relay. This sender is development-stage: no persistent offline queue, no retry across process restarts, no central enrollment API and no live multi-node certification. The credential and Relay state stores remain single-process file stores. The PhoneBox 0.11.7 live compatibility test remains a release gate.
+The Node can now optionally forward snapshots to the TLS Relay. The local TLS ingress, credential lifecycle and fleet online/stale/offline/unknown projection are implemented and exercised by integration tests, but the credential and Relay state stores remain single-process files. There is no persistent offline queue, retry across process restarts, central enrollment API or live multi-machine certification. The Relay is limited to controlled pilot validation until a reviewed transactional backend and security review are complete. The PhoneBox 0.11.7 live compatibility test remains a separate release gate.
 
 ## Output contract
 
@@ -79,7 +113,7 @@ Stdout is newline-delimited JSON. Each line is one complete JSON array of the cu
 
 Each successful poll replaces the latest value for the corresponding device, product, adapter and metric key. The store validates a batch before applying any part of it, rejects older samples, returns deterministic sorted snapshots and is capped at 256 observations.
 
-The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current implementation includes a one-shot single-host fleet summary and local PhoneBox push, plus an opt-in HTTPS Relay sender and TLS ingest path. Multi-node deployment, fleet/offline derivation, multi-instance storage and live end-to-end certification remain pending.
+The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current development branch includes the one-shot single-host fleet summary, local PhoneBox push, opt-in HTTPS Relay sender, TLS ingest and credential-backed fleet projection. The fleet projection is implemented, but deployment from physical Nodes across real DNS/network/firewall paths, multi-instance storage and live end-to-end certification remain pending.
 
 ## Data and safety boundaries
 
