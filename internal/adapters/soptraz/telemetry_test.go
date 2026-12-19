@@ -129,7 +129,7 @@ func TestImportTelemetrySnapshotRejectsInvalidContracts(t *testing.T) {
 		{name: "fractional counter", input: strings.Replace(telemetryV1Fixture, `"name":"system.cpu.logical_cores","value":8`, `"name":"system.cpu.logical_cores","value":8.5`, 1)},
 		{name: "percentage out of range", input: strings.Replace(telemetryV1Fixture, `"value":60.5,"unit":"percent"`, `"value":120.5,"unit":"percent"`, 1)},
 		{name: "status mismatch", input: strings.Replace(telemetryV1Fixture, `"collection_status": "ok"`, `"collection_status": "partial"`, 1)},
-		{name: "missing metric", input: strings.Replace(telemetryV1Fixture, `,\n    {"name":"system.uptime_seconds","value":9000,"unit":"seconds","availability":"available","scope":"host","observed_at":"2026-12-19T12:00:00Z"}`, "", 1)},
+		{name: "missing metric", input: strings.Replace(telemetryV1Fixture, ",\n    {\"name\":\"system.uptime_seconds\",\"value\":9000,\"unit\":\"seconds\",\"availability\":\"available\",\"scope\":\"host\",\"observed_at\":\"2026-12-19T12:00:00Z\"}", "", 1)},
 		{name: "non UTC timestamp", input: strings.Replace(telemetryV1Fixture, "2026-12-19T12:00:00Z", "2026-12-19T13:00:00+01:00", 1)},
 		{name: "trailing JSON", input: telemetryV1Fixture + ` {}`},
 	}
