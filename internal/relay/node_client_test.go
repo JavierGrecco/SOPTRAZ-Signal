@@ -226,6 +226,7 @@ func TestNewNodeRelayClientRejectsUnsafeEndpointTokenAndDevice(t *testing.T) {
 		{name: "plain HTTP", mutate: func(c *NodeRelayClientConfig) { c.Endpoint = "http://relay.example.test" }},
 		{name: "credentials in URL", mutate: func(c *NodeRelayClientConfig) { c.Endpoint = "https://user:pass@relay.example.test" }},
 		{name: "query in URL", mutate: func(c *NodeRelayClientConfig) { c.Endpoint = "https://relay.example.test?token=secret" }},
+		{name: "empty forced query", mutate: func(c *NodeRelayClientConfig) { c.Endpoint = "https://relay.example.test?" }},
 		{name: "path prefix", mutate: func(c *NodeRelayClientConfig) { c.Endpoint = "https://relay.example.test/prefix" }},
 		{name: "invalid bearer token", mutate: func(c *NodeRelayClientConfig) { c.BearerToken = "not-a-token" }},
 		{name: "unsafe device path", mutate: func(c *NodeRelayClientConfig) { c.DeviceID = "device/name" }},
