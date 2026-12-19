@@ -139,6 +139,12 @@ func (s *PostgresRetentionStore) PurgeTenant(
 				_ = tx.Rollback()
 				return result, fmt.Errorf("scope retention device: %w", err)
 			}
+			// Serialize retention workers for one tenant without granting UPDATE
+			// on the immutable observation history table.
+			if err := lockPostgresTenantRetention(ctx, tx, tenantID); err != nil {
+				_ = tx.Rollback()
+				return result, fmt.Errorf("lock tenant retention batch: %w", err)
+			}
 
 			var deletedHistory, deletedBatches int64
 			err = tx.QueryRowContext(ctx, `
@@ -245,4 +251,16 @@ func (s *PostgresRetentionStore) hasExpiredHistory(ctx context.Context, tenantID
 		return false, fmt.Errorf("commit retention remainder check: %w", err)
 	}
 	return exists, nil
+}
+
+const postgresRetentionLockSeed = int64(0x524554454e54494f)
+
+func lockPostgresTenantRetention(ctx context.Context, tx *sql.Tx, tenantID string) error {
+	if tx == nil || tenantID == "" {
+		return errors.New("tenant and transaction are required for retention lock")
+	}
+	_, err := tx.ExecContext(ctx,
+		"SELECT pg_advisory_xact_lock(hashtextextended($1, $2))",
+		tenantID, postgresRetentionLockSeed)
+	return err
 }
