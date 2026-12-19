@@ -192,8 +192,8 @@ func TestDurableOutboxSenderNeverDropsOnFlushLimit(t *testing.T) {
 		MinSendInterval: time.Nanosecond,
 	}
 	now := time.Now().UTC()
-	if err := sender.Send(context.Background(), []model.Observation{senderTestObservation(now)}); err != nil {
-		t.Fatalf("Send(first) error = %v", err)
+	if _, err := outbox.Enqueue([]model.Observation{senderTestObservation(now)}, now); err != nil {
+		t.Fatalf("Enqueue(first) error = %v", err)
 	}
 	second := senderTestObservation(now.Add(time.Second))
 	second.ID = "obs-02"
