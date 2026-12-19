@@ -251,7 +251,6 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-
 func (h *nodeIngestHandler) serveNodeHistory(w http.ResponseWriter, r *http.Request, pathDeviceID string) {
 	querier, ok := h.state.(NodeHistoryQuerier)
 	if !ok {
