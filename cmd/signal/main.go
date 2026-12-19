@@ -856,7 +856,7 @@ func runPublishFleet(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("publish-fleet", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	deviceID := flags.String("device-id", "", "opaque, locally assigned device identifier (required)")
-	reportPath := flags.String("pc-check-report", "", "explicit SOPTRAZ pc-check JSON report path, or - for stdin (required)")
+	reportPath := flags.String("pc-check-report", "", "optional SOPTRAZ pc-check JSON report path, or - for stdin")
 	platform := flags.String("platform", currentPlatform(), "host platform (default: detected)")
 	architecture := flags.String("architecture", runtime.GOARCH, "host architecture (default: detected)")
 	port := flags.Int("port", phonebox.DefaultAgentPort, "local PhoneBox Agent port")
@@ -871,23 +871,21 @@ func runPublishFleet(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "publish-fleet requires --device-id")
 		return 2
 	}
-	if strings.TrimSpace(*reportPath) == "" {
-		_, _ = fmt.Fprintln(stderr, "publish-fleet requires --pc-check-report")
-		return 2
-	}
-
-	reportInput, closeReport, err := openInput(*reportPath)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "open SOPTRAZ pc-check report: %v\n", err)
-		return 1
-	}
-	if closeReport != nil {
-		defer func() { _ = closeReport() }()
-	}
-	diagnosticObservations, err := soptraz.ImportPCCheck(reportInput, strings.TrimSpace(*deviceID))
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "import SOPTRAZ pc-check report: %v\n", err)
-		return 1
+	var diagnosticObservations []model.Observation
+	if strings.TrimSpace(*reportPath) != "" {
+		reportInput, closeReport, err := openInput(*reportPath)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "open SOPTRAZ pc-check report: %v\n", err)
+			return 1
+		}
+		if closeReport != nil {
+			defer func() { _ = closeReport() }()
+		}
+		diagnosticObservations, err = soptraz.ImportPCCheck(reportInput, strings.TrimSpace(*deviceID))
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "import SOPTRAZ pc-check report: %v\n", err)
+			return 1
+		}
 	}
 
 	client, err := phonebox.NewClient(*port)
@@ -1017,7 +1015,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal import-soptraz-telemetry [--ndjson] [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>]] <file|-> <device-id> <platform> <architecture>")
 	_, _ = fmt.Fprintln(w, "  signal watch-soptraz-telemetry [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>] [--relay-outbox-file <private-file>]] <device-id> <platform> <architecture> (NDJSON stdin)")
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>] [--relay-outbox-file <private-file>] ]")
-	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
+	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> [--pc-check-report <file|->] [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay admin tenant create --slug <slug> --display-name <name> [--retention-days 90]")
 	_, _ = fmt.Fprintln(w, "  signal relay admin team create --tenant-id <uuid> --slug <slug> --display-name <name>")
 	_, _ = fmt.Fprintln(w, "  signal relay admin device enroll --tenant-id <uuid> --team-id <uuid> --device-id <id> [--platform <name> --architecture <arch>]")
