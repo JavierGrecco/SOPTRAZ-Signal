@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -412,5 +414,74 @@ func TestRelayServeCLIRequiresExplicitRemoteBindingOptIn(t *testing.T) {
 	code = run([]string{"relay", "serve", "--listen", "0.0.0.0:8443", "--allow-remote"}, &stdout, &stderr)
 	if code != 2 || !strings.Contains(stderr.String(), "--credential-file") {
 		t.Fatalf("explicit remote opt-in should proceed to required config validation; exit=%d stderr=%s", code, stderr.String())
+	}
+}
+
+func TestLoadNodeRelayTokenFileReadsRawAndEnrollmentJSON(t *testing.T) {
+	token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, relay.NodeCredentialBytes))
+	for name, contents := range map[string]string{
+		"raw": token + "\\n",
+		"enrollment JSON": "{\"deviceId\":\"device-01\",\"generation\":1,\"credential\":\"" + token + "\",\"notice\":\"shown once\"}\\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "node-credential")
+			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := loadNodeRelayTokenFile(path, "device-01")
+			if err != nil {
+				t.Fatalf("loadNodeRelayTokenFile() error = %v", err)
+			}
+			if got != token {
+				t.Fatal("loaded Node token did not match")
+			}
+		})
+	}
+}
+
+func TestLoadNodeRelayTokenFileRejectsWrongDeviceAndUnsafeFile(t *testing.T) {
+	token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, relay.NodeCredentialBytes))
+	root := t.TempDir()
+	jsonPath := filepath.Join(root, "wrong-device.json")
+	body := "{\"deviceId\":\"device-02\",\"generation\":1,\"credential\":\"" + token + "\",\"notice\":\"shown once\"}"
+	if err := os.WriteFile(jsonPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadNodeRelayTokenFile(jsonPath, "device-01"); err == nil {
+		t.Fatal("token for another device was accepted")
+	}
+
+	link := filepath.Join(root, "credential-link")
+	if err := os.Symlink(jsonPath, link); err == nil {
+		if _, err := loadNodeRelayTokenFile(link, "device-02"); err == nil {
+			t.Fatal("symlinked token file was accepted")
+		}
+	}
+
+	if runtime.GOOS != "windows" {
+		widePath := filepath.Join(root, "wide-permissions")
+		if err := os.WriteFile(widePath, []byte(token), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(widePath, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadNodeRelayTokenFile(widePath, "device-01"); err == nil {
+			t.Fatal("group/world-readable token file was accepted")
+		}
+	}
+}
+
+func TestWatchPhoneBoxRequiresRelayCredentialsOnlyWhenForwardingEnabled(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"watch-phonebox", "--device-id", "device-01", "--relay-url", "https://relay.example.test"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "--relay-token-file") {
+		t.Fatalf("missing Relay token exit=%d stderr=%s", code, stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = run([]string{"watch-phonebox", "--device-id", "device-01", "--relay-token-file", "credential.json"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "require --relay-url") {
+		t.Fatalf("token file without Relay URL exit=%d stderr=%s", code, stderr.String())
 	}
 }
