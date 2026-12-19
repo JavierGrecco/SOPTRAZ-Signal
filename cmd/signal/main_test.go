@@ -366,6 +366,74 @@ func TestRelayCredentialCLIRequiresStateAndDevice(t *testing.T) {
 	}
 }
 
+func TestRelayServePhoneBoxPublisherIsOptInAndIntervalBounded(t *testing.T) {
+	required := []string{
+		"--credential-file", filepath.Join(t.TempDir(), "credentials.json"),
+		"--state-file", filepath.Join(t.TempDir(), "relay-state.json"),
+		"--tls-cert", filepath.Join(t.TempDir(), "server.crt"),
+		"--tls-key", filepath.Join(t.TempDir(), "server.key"),
+	}
+	tests := []struct {
+		name       string
+		extra      []string
+		wantError  string
+	}{
+		{
+			name:      "custom port requires opt-in",
+			extra:     []string{"--phonebox-port", "8766"},
+			wantError: "--phonebox-publish",
+		},
+		{
+			name:      "custom interval requires opt-in",
+			extra:     []string{"--phonebox-publish-interval", "45s"},
+			wantError: "--phonebox-publish",
+		},
+		{
+			name:      "interval below minimum",
+			extra:     []string{"--phonebox-publish", "--phonebox-publish-interval", "9s"},
+			wantError: "must be between",
+		},
+		{
+			name:      "interval above maximum",
+			extra:     []string{"--phonebox-publish", "--phonebox-publish-interval", "61s"},
+			wantError: "must be between",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			args := append([]string{"relay", "serve"}, required...)
+			args = append(args, test.extra...)
+			if code := run(args, &stdout, &stderr); code != 2 {
+				t.Fatalf("exit = %d, want 2; stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+			}
+			if !strings.Contains(stderr.String(), test.wantError) {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), test.wantError)
+			}
+		})
+	}
+}
+
+func TestRelayServePhoneBoxPublisherRejectsBrowserBlockedLocalPort(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	root := t.TempDir()
+	code := run([]string{
+		"relay", "serve",
+		"--credential-file", filepath.Join(root, "credentials.json"),
+		"--state-file", filepath.Join(root, "relay-state.json"),
+		"--tls-cert", filepath.Join(root, "server.crt"),
+		"--tls-key", filepath.Join(root, "server.key"),
+		"--phonebox-publish",
+		"--phonebox-port", "1719",
+	}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2; stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "PhoneBox port") {
+		t.Fatalf("blocked PhoneBox port error = %q", stderr.String())
+	}
+}
+
 func TestRelayServeCLIRequiresCredentialStateAndTLSFiles(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"relay", "serve"}, &stdout, &stderr); code != 2 {
