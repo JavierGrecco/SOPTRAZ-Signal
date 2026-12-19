@@ -123,7 +123,7 @@ func runRelay(args []string, stdout, stderr io.Writer) int {
 		return runRelayRetention(args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown relay command: %s\n", args[0])
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres> ...")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres|retention> ...")
 		return 2
 	}
 }
