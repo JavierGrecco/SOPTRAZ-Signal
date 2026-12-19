@@ -141,6 +141,14 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	select {
+	case h.semaphore <- struct{}{}:
+		defer func() { <-h.semaphore }()
+	default:
+		writeIngestError(w, http.StatusServiceUnavailable, "Relay is busy")
+		return
+	}
+
 	var authenticatedDeviceID string
 	var err error
 	if verifier, ok := h.verifier.(ContextNodeCredentialVerifier); ok {
@@ -149,6 +157,10 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		authenticatedDeviceID, err = h.verifier.Authenticate(token)
 	}
 	if err != nil {
+		if errors.Is(err, ErrCredentialStoreUnavailable) {
+			writeIngestError(w, http.StatusServiceUnavailable, "Relay credential service is unavailable")
+			return
+		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="signal-relay"`)
 		writeIngestError(w, http.StatusUnauthorized, "invalid Node credential")
 		return
