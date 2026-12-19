@@ -202,6 +202,62 @@ func ImportTelemetryNDJSONBatches(r io.Reader, deviceID, platform, architecture 
 	return batches, nil
 }
 
+// ForEachTelemetryNDJSONSnapshot reads an unbounded-duration NDJSON stream
+// with bounded per-record memory. It validates each full snapshot before
+// invoking onSnapshot, preserves record boundaries, and requires monotonic
+// generated_at timestamps. A callback error stops the stream immediately.
+func ForEachTelemetryNDJSONSnapshot(
+	r io.Reader,
+	deviceID, platform, architecture string,
+	onSnapshot func([]model.Observation) error,
+) error {
+	if r == nil {
+		return errors.New("telemetry NDJSON input is required")
+	}
+	if onSnapshot == nil {
+		return errors.New("telemetry NDJSON snapshot callback is required")
+	}
+	asset, err := telemetryAsset(deviceID, platform, architecture)
+	if err != nil {
+		return err
+	}
+
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 4096), MaxTelemetrySnapshotBytes)
+	recordCount := 0
+	var previousGeneratedAt time.Time
+	for scanner.Scan() {
+		recordCount++
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			return fmt.Errorf("telemetry NDJSON record %d is blank", recordCount)
+		}
+		snapshot, err := decodeTelemetrySnapshot(bytes.NewReader(line))
+		if err != nil {
+			return fmt.Errorf("telemetry NDJSON record %d: %w", recordCount, err)
+		}
+		if !previousGeneratedAt.IsZero() && snapshot.GeneratedAt.Before(previousGeneratedAt) {
+			return fmt.Errorf("telemetry NDJSON record %d generated_at regresses behind the preceding snapshot", recordCount)
+		}
+		previousGeneratedAt = snapshot.GeneratedAt
+
+		batch, err := telemetrySnapshotObservations(snapshot, asset)
+		if err != nil {
+			return fmt.Errorf("telemetry NDJSON record %d: %w", recordCount, err)
+		}
+		if err := onSnapshot(batch); err != nil {
+			return fmt.Errorf("process telemetry NDJSON record %d: %w", recordCount, err)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read telemetry NDJSON: %w", err)
+	}
+	if recordCount == 0 {
+		return errors.New("telemetry NDJSON contains no records")
+	}
+	return nil
+}
+
 func validateTelemetryPlatformAvailability(snapshot telemetrySnapshot, platform string) error {
 	for _, metric := range snapshot.Metrics {
 		linuxOnly := metric.Name == "system.process.count" || metric.Name == "system.uptime_seconds"
