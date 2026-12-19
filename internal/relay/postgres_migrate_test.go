@@ -506,6 +506,10 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 			t.Fatalf("second historical observation lost late/unavailable provenance: %+v", secondObservation)
 		}
 
+		if err := lateTx.Commit(); err != nil {
+			t.Fatalf("commit late observation transaction: %v", err)
+		}
+
 		wrongDeviceTx, err := connection.BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatalf("begin wrong-device RLS assertion: %v", err)
@@ -525,9 +529,6 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		}
 		if err := wrongDeviceTx.Commit(); err != nil {
 			t.Fatalf("commit wrong-device RLS assertion: %v", err)
-		}
-		if err := lateTx.Commit(); err != nil {
-			t.Fatalf("commit late observation transaction: %v", err)
 		}
 	})
 
