@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/adapters/soptraz"
