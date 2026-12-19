@@ -78,6 +78,9 @@ func TestPostgresAuthenticateReportsUnavailableDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construct PostgreSQL store: %v", err)
 	}
+	if err := VerifyPostgresSchema(context.Background(), db); !errors.Is(err, ErrPostgresSchemaNotReady) {
+		t.Fatalf("closed database schema verification error = %v, want ErrPostgresSchemaNotReady", err)
+	}
 	if _, err := store.AuthenticateContext(context.Background(), postgresTestCredential(t)); !errors.Is(err, ErrCredentialStoreUnavailable) {
 		t.Fatalf("database outage error = %v, want ErrCredentialStoreUnavailable", err)
 	}
@@ -216,8 +219,29 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.tenants, signal.teams, signal.tenant_data_policies, signal.devices, signal.node_credentials, signal.node_replay_state, signal.node_ingest_batches, signal.node_observation_history, signal.node_latest_observations, signal.principals, signal.role_assignments, signal.audit_events TO "+quotedRole); err != nil {
 		t.Fatalf("grant tenant data reads: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, "GRANT INSERT, UPDATE ON signal.node_replay_state, signal.node_ingest_batches, signal.node_observation_history, signal.node_latest_observations TO "+quotedRole); err != nil {
-		t.Fatalf("grant transactional ingest privileges: %v", err)
+	if _, err := db.ExecContext(ctx, "GRANT INSERT ON signal.node_ingest_batches, signal.node_observation_history TO "+quotedRole); err != nil {
+		t.Fatalf("grant immutable ingest INSERT privileges: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "GRANT INSERT, UPDATE ON signal.node_replay_state, signal.node_latest_observations TO "+quotedRole); err != nil {
+		t.Fatalf("grant latest/replay write privileges: %v", err)
+	}
+	for _, privilege := range []struct {
+		table string
+		name  string
+		want  bool
+	}{
+		{table: "signal.node_credentials", name: "UPDATE", want: false},
+		{table: "signal.node_observation_history", name: "DELETE", want: false},
+		{table: "signal.node_ingest_batches", name: "UPDATE", want: false},
+		{table: "signal.node_latest_observations", name: "UPDATE", want: true},
+	} {
+		var allowed bool
+		if err := db.QueryRowContext(ctx, "SELECT has_table_privilege($1, $2, $3)", role, privilege.table, privilege.name).Scan(&allowed); err != nil {
+			t.Fatalf("inspect %s on %s: %v", privilege.name, privilege.table, err)
+		}
+		if allowed != privilege.want {
+			t.Errorf("runtime role privilege %s on %s = %v, want %v", privilege.name, privilege.table, allowed, privilege.want)
+		}
 	}
 
 	connection, err := db.Conn(ctx)
