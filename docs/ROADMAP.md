@@ -8,7 +8,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Define the first observation contract and strict validator.
 - [x] Document SOPTRAZ and PhoneBox integration boundaries.
 - [x] Document evidence independence and privacy invariants.
-- [x] Implement a loopback-only PhoneBox client with an exact Agent-version gate. The current source-inspected allow-list is 0.11.7 only; 0.11.8 remains unsupported pending live validation.
+- [x] Implement a loopback-only PhoneBox client with an exact Agent-version gate. The source-reviewed allow-list contains 0.11.7 and 0.11.8; neither is live-certified yet.
 - [ ] Select and publish a project license.
 - [ ] Add a release/versioning policy and security contact.
 
@@ -16,7 +16,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 
 - [x] Implement the initial PhoneBox local-state adapter: version check, bounded state read and seven scalar mappings.
 - [x] Add unit tests for version rejection, redirection refusal, missing timestamps and unknown CPU values.
-- [ ] Run the adapter against installed PhoneBox Agent 0.11.7 and add sanitized fixtures; then test 0.11.8 separately, including its Windows/Linux same-OS-user LocalPeer restriction. Neither version is currently live-certified.
+- [ ] Run the adapter against installed PhoneBox Agent 0.11.7 and 0.11.8 on supported platforms and add sanitized fixtures. Neither version is currently live-certified; Windows/Linux Agent 0.11.8 tests must cover its same-OS-user LocalPeer restriction.
 - [x] Wire the adapter into a local Signal Node command with a configurable, sequential polling lifecycle.
 - [x] Add an explicit, version-pinned SOPTRAZ `pc-check --json` importer for bounded scalar summaries.
 - [x] Expose `signal import-pc-check <file|-> <device-id>` without executing SOPTRAZ.
@@ -124,4 +124,4 @@ The upstream exporter command `soptraz telemetry watch --interval 10s --format n
 
 PhoneBox is the primary audience and user-facing surface for the first Signal product. The first differentiated release is persistent, multi-device PC history (24-hour / 7-day windows, last report and honest stale/unknown gaps) rendered inside PhoneBox. Signal owns the retained history and read API; PhoneBox remains local-first and is not a database or identity provider. SOPTRAZ Field is an optional source of deeper diagnostics.
 
-PhoneBox Agent 0.11.8 introduced Windows/Linux local-peer restrictions. The Signal compatibility allow-list still contains 0.11.7 only and must not be widened until actual installed-Agent tests pass. The local collector/publisher for 0.11.8+ must run under the same OS account as PhoneBox Agent. See [PhoneBox-first issue #31](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/31) and [product strategy](strategy/PHONEBOX-FLEET-HISTORY.md).
+PhoneBox Agent 0.11.8 introduced Windows/Linux local-peer restrictions. The Signal compatibility allow-list contains source-reviewed 0.11.7 and 0.11.8, but must not be described as live-certified until actual installed-Agent tests pass. The local collector/publisher for 0.11.8+ must run under the same OS account as PhoneBox Agent. See [PhoneBox-first issue #31](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/31) and [product strategy](strategy/PHONEBOX-FLEET-HISTORY.md).
