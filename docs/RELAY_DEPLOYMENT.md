@@ -86,6 +86,38 @@ For a publicly trusted server certificate, omit `--relay-ca-bundle`. The Relay U
 
 Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-file` are supplied. The local NDJSON frame is still written before forwarding. Continuous mode retries transient failures briefly and then tries the current snapshot at the next poll; there is no persistent offline queue or historical backlog across restarts.
 
+### SOPTRAZ Field telemetry v1 (separate one-shot import)
+
+The low-impact Field exporter and its Signal importer are proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151) and [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19). Both PRs are still open and unmerged. These commands therefore require builds from the matching development branches; they are not present in released stable binaries yet.
+
+On the computer being measured, create a single snapshot and pipe it to Signal. The Signal command runs locally as the Node and sends only when the Relay options and this device's credential are supplied:
+
+```sh
+soptraz telemetry snapshot --json | signal import-soptraz-telemetry \\
+  --relay-url https://relay.example.internal:8443 \\
+  --relay-token-file ./workstation-01.credential.json \\
+  --relay-ca-bundle ./relay-ca.pem \\
+  - workstation-01 linux amd64
+```
+
+Omit `--relay-ca-bundle` when the server certificate chains to a root already trusted by the Node. The ID, platform and architecture at the end must describe the source computer. The device ID must already be enrolled at the Relay and the token file must contain that device's matching credential. The importer does not infer host identity and never uses PhoneBox keys.
+
+For a finite sampling window, first record the Field watch output to a file, stop it with Ctrl+C, then import the completed file:
+
+```sh
+soptraz telemetry watch --interval 10s --format ndjson > telemetry.ndjson
+# after stopping the watch:
+signal import-soptraz-telemetry --ndjson \\
+  --relay-url https://relay.example.internal:8443 \\
+  --relay-token-file ./workstation-01.credential.json \\
+  --relay-ca-bundle ./relay-ca.pem \\
+  telemetry.ndjson workstation-01 linux amd64
+```
+
+The watch command itself writes NDJSON to stdout; shell redirection creates the file. Signal imports a finite stream, not a live tail. It validates the complete input (maximum 2 MiB and 256 snapshots) and preserves each snapshot in local output. Because Relay is a latest-state store, it forwards only the final complete snapshot, and only when every metric is no more than 5 minutes old or 30 seconds in the future. When the final snapshot is stale or future-dated, local output is still emitted, Relay forwarding is skipped and the importer exits non-zero. There is no historical time-series storage or durable offline queue in this path.
+
+Do not substitute repeated `pc-check --json` diagnostics for this telemetry exporter. The exporter is intentionally a separate read-only contract and excludes diagnostic findings and detailed process data.
+
 ## 5. Optional local PhoneBox fleet output
 
 To show the derived fleet summary in a PhoneBox Agent installed on the Relay host, enable the publisher explicitly when starting the Relay:
