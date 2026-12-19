@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -127,8 +128,8 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 		sendContext, cancel := context.WithTimeout(ctx, telemetryRelaySendTimeout)
 		defer cancel()
 		if err := relaySender.Send(sendContext, batch); err != nil {
-			if relayOutbox != nil {
-				_, _ = fmt.Fprintf(stderr, "Relay send failed; latest snapshot retained in %s and will be retried/replaced by the next sample: %v\n", *relayOutboxFile, err)
+			if relayOutbox != nil && errors.Is(err, relay.ErrNodeRelayDeliveryPending) {
+				_, _ = fmt.Fprintf(stderr, "Relay unavailable; latest snapshot is durable in %s and will be retried/replaced by the next sample: %v\n", *relayOutboxFile, err)
 				return nil
 			}
 			return fmt.Errorf("local snapshot emitted; Relay forwarding failed: %w", err)
