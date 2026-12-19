@@ -90,6 +90,9 @@ func validatePostgresConnectionURL(databaseURL string) error {
 // serializable transaction. A PostgreSQL advisory transaction lock prevents
 // concurrent Relay instances from applying the same migration at startup.
 func ApplyPostgresMigrations(ctx context.Context, db *sql.DB) error {
+	if ctx == nil {
+		return errors.New("PostgreSQL migration context is required")
+	}
 	if db == nil {
 		return ErrPostgresDatabaseRequired
 	}
