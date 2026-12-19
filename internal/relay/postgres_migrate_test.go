@@ -140,7 +140,7 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	if err := ApplyPostgresMigrations(ctx, db); err != nil {
 		t.Fatalf("upgrade existing PostgreSQL v1 schema to latest: %v", err)
 	}
-	var credentialPolicyCount, historyPolicyCount int
+	var credentialPolicyCount int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM pg_policies WHERE schemaname = 'signal' AND tablename = 'node_credentials' AND policyname = 'credential_hash_lookup'").Scan(&credentialPolicyCount); err != nil {
 		t.Fatalf("verify incremental credential policy: %v", err)
 	}
