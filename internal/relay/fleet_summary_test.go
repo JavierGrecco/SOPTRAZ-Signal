@@ -181,7 +181,7 @@ func TestBuildFleetSummaryRejectsInvalidOrAmbiguousState(t *testing.T) {
 			policy: DefaultFleetFreshnessPolicy(),
 		},
 		{
-			name: "ambiguous duplicate metric name",
+			name:   "ambiguous duplicate metric name",
 			states: []RelayNodeState{fleetProjectionState("node-01", generatedAt, baseObservation, otherMetricScope)},
 			now:    generatedAt,
 			policy: DefaultFleetFreshnessPolicy(),
