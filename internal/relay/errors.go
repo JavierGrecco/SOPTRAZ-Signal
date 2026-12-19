@@ -7,4 +7,5 @@ var (
 	ErrDuplicateMetricIdentity = errors.New("duplicate metric identity")
 	ErrNodeStateCapacity       = errors.New("Relay node state capacity exceeded")
 	ErrRelayStatePersistence   = errors.New("Relay state persistence failed")
+	ErrTenantInactive          = errors.New("tenant is not active")
 )
