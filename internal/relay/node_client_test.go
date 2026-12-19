@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"strings"
 	"testing"
 	"time"
 )
@@ -249,5 +250,45 @@ func TestNodeRelayClientRejectsMalformedAcknowledgement(t *testing.T) {
 	observations := validNodeBatch(time.Date(2026, 12, 19, 6, 0, 0, 0, time.UTC)).Observations
 	if err := client.Send(t.Context(), observations); err == nil {
 		t.Fatal("Send() accepted an acknowledgement for another device")
+	}
+}
+
+func TestNodeRelayClientRejectsOversizedAcknowledgement(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		batch, err := DecodeNodeBatch(r.Body)
+		if err != nil {
+			http.Error(w, "invalid batch", http.StatusBadRequest)
+			return
+		}
+		writeNodeRelayAcknowledgement(w, batch)
+		_, _ = fmt.Fprint(w, strings.Repeat(" ", MaxNodeRelayResponseBytes+1))
+	})
+	server, caBundle := newNodeRelayTLSTestServer(t, handler)
+	client := newTestNodeRelayClient(t, server.URL, caBundle, incrementingRelayClock())
+	observations := validNodeBatch(time.Date(2026, 12, 19, 6, 0, 0, 0, time.UTC)).Observations
+	err := client.Send(t.Context(), observations)
+	if err == nil || !strings.Contains(err.Error(), "response size limit") {
+		t.Fatalf("Send() error = %v, want oversized acknowledgement error", err)
+	}
+}
+
+func TestNodeRelayClientDoesNotFollowRedirects(t *testing.T) {
+	redirectTargetRequests := 0
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectTargetRequests++
+	}))
+	defer target.Close()
+
+	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/v1/nodes/device-01/observations", http.StatusTemporaryRedirect)
+	}))
+	defer redirect.Close()
+	client := newTestNodeRelayClient(t, redirect.URL, "", incrementingRelayClock())
+	observations := validNodeBatch(time.Date(2026, 12, 19, 6, 0, 0, 0, time.UTC)).Observations
+	if err := client.Send(t.Context(), observations); err == nil {
+		t.Fatal("Send() unexpectedly accepted a redirect response")
+	}
+	if redirectTargetRequests != 0 {
+		t.Fatalf("redirect target was contacted %d times", redirectTargetRequests)
 	}
 }
