@@ -19,11 +19,11 @@ import (
 )
 
 const (
-	DefaultAgentPort          = 8765
-	InitialPinnedAgentVersion = "0.11.7"
+	DefaultAgentPort            = 8765
+	InitialPinnedAgentVersion   = "0.11.7"
 	SourceReviewedAgentVersion = "0.11.8"
-	MaxInfoResponseBytes      = 32 * 1024
-	MaxStateResponseBytes     = 256 * 1024
+	MaxInfoResponseBytes        = 32 * 1024
+	MaxStateResponseBytes       = 256 * 1024
 )
 
 // PhoneBox 0.11.7 is the initial inspected contract. In 0.11.8 the PC sample
@@ -32,7 +32,7 @@ const (
 // macOS; Windows/Linux callers must run as the same OS account as the Agent.
 // Both versions remain pending live integration certification.
 var supportedAgentVersions = map[string]struct{}{
-	InitialPinnedAgentVersion:   {},
+	InitialPinnedAgentVersion:  {},
 	SourceReviewedAgentVersion: {},
 }
 
