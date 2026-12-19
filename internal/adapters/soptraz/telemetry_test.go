@@ -276,6 +276,71 @@ func TestImportTelemetryNDJSONRejectsBlankLongAndExcessiveStreams(t *testing.T) 
 	}
 }
 
+func TestForEachTelemetryNDJSONSnapshotStreamsValidatedBatches(t *testing.T) {
+	first := strings.Join(strings.Fields(telemetryV1Fixture), " ")
+	second := strings.ReplaceAll(first, "2026-12-19T12:00:00Z", "2026-12-19T12:00:10Z")
+	second = strings.Replace(second, `"value":60.5,"unit":"percent"`, `"value":70.5,"unit":"percent"`, 1)
+
+	var received [][]model.Observation
+	err := ForEachTelemetryNDJSONSnapshot(strings.NewReader(first+"\n"+second+"\n"), "stream-device", "linux", "amd64", func(batch []model.Observation) error {
+		for _, observation := range batch {
+			if err := observation.Validate(); err != nil {
+				t.Fatalf("streamed observation is invalid: %v", err)
+			}
+		}
+		received = append(received, batch)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ForEachTelemetryNDJSONSnapshot() error = %v", err)
+	}
+	if len(received) != 2 {
+		t.Fatalf("received %d snapshots, want 2", len(received))
+	}
+	for index, batch := range received {
+		if len(batch) != TelemetryV1MetricCount {
+			t.Fatalf("snapshot %d metrics = %d, want %d", index, len(batch), TelemetryV1MetricCount)
+		}
+	}
+	if got := string(findTelemetryValue(t, received[1], "system.memory.used_percent")); got != "70.5" {
+		t.Fatalf("second streamed snapshot memory percentage = %s, want 70.5", got)
+	}
+}
+
+func TestForEachTelemetryNDJSONSnapshotRejectsInvalidStreamAndStopsCallback(t *testing.T) {
+	line := strings.Join(strings.Fields(telemetryV1Fixture), " ")
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "empty stream", input: ""},
+		{name: "blank record", input: line + "\n\n"},
+		{name: "oversized record", input: strings.Repeat("x", MaxTelemetrySnapshotBytes+1)},
+		{name: "timestamp regression", input: line + "\n" + strings.ReplaceAll(line, "2026-12-19T12:00:00Z", "2026-12-19T11:59:59Z")},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			err := ForEachTelemetryNDJSONSnapshot(strings.NewReader(test.input), "stream-device", "linux", "amd64", func([]model.Observation) error {
+				calls++
+				return nil
+			})
+			if err == nil {
+				t.Fatal("expected invalid stream to be rejected")
+			}
+		})
+	}
+
+	calls := 0
+	err := ForEachTelemetryNDJSONSnapshot(strings.NewReader(line+"\n"+line+"\n"), "stream-device", "linux", "amd64", func([]model.Observation) error {
+		calls++
+		return fmt.Errorf("stop after first record")
+	})
+	if err == nil || calls != 1 {
+		t.Fatalf("callback failure should stop immediately: err=%v calls=%d", err, calls)
+	}
+}
+
 func findTelemetryValue(t *testing.T, observations []model.Observation, name string) []byte {
 	t.Helper()
 	for _, observation := range observations {
