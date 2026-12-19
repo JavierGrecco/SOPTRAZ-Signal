@@ -292,3 +292,61 @@ func TestNodeRelayClientDoesNotFollowRedirects(t *testing.T) {
 		t.Fatalf("redirect target was contacted %d times", redirectTargetRequests)
 	}
 }
+
+func TestNodeRelayClientEndToEndWithTLSRelayAndAtomicState(t *testing.T) {
+	now := time.Date(2026, 12, 19, 6, 0, 0, 0, time.UTC)
+	root := t.TempDir()
+	credentials, err := OpenFileCredentialStore(filepath.Join(root, "credentials.json"))
+	if err != nil {
+		t.Fatalf("OpenFileCredentialStore() error = %v", err)
+	}
+	t.Cleanup(func() { _ = credentials.Close() })
+	token, err := credentials.Enroll("device-01", now.Add(-time.Minute))
+	if err != nil {
+		t.Fatalf("Enroll() error = %v", err)
+	}
+
+	state, err := OpenFileRelayStateStore(filepath.Join(root, "relay-state.json"))
+	if err != nil {
+		t.Fatalf("OpenFileRelayStateStore() error = %v", err)
+	}
+	t.Cleanup(func() { _ = state.Close() })
+	handler, err := NewNodeIngestHandler(NodeIngestConfig{
+		Verifier: credentials,
+		State:    state,
+		Clock:    func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("NewNodeIngestHandler() error = %v", err)
+	}
+	server, caBundle := newNodeRelayTLSTestServer(t, handler)
+	client, err := NewNodeRelayClient(NodeRelayClientConfig{
+		Endpoint:    server.URL,
+		DeviceID:    "device-01",
+		BearerToken: token,
+		CABundle:    caBundle,
+		Clock:       func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("NewNodeRelayClient() error = %v", err)
+	}
+	t.Cleanup(client.CloseIdleConnections)
+
+	batch := validNodeBatch(now)
+	if err := client.Send(t.Context(), batch.Observations); err != nil {
+		t.Fatalf("NodeRelayClient.Send() error = %v", err)
+	}
+	snapshot, err := state.Snapshot()
+	if err != nil {
+		t.Fatalf("state Snapshot() error = %v", err)
+	}
+	if len(snapshot) != 1 {
+		t.Fatalf("stored nodes = %d, want 1", len(snapshot))
+	}
+	if snapshot[0].DeviceID != "device-01" || snapshot[0].Sequence != 1 {
+		t.Fatalf("unexpected stored node identity/replay position: %+v", snapshot[0])
+	}
+	if len(snapshot[0].Observations) != len(batch.Observations) {
+		t.Fatalf("stored observations = %d, want %d", len(snapshot[0].Observations), len(batch.Observations))
+	}
+}
