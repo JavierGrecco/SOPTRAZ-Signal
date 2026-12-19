@@ -21,12 +21,19 @@ import (
 const (
 	DefaultAgentPort          = 8765
 	InitialPinnedAgentVersion = "0.11.7"
+	SourceReviewedAgentVersion = "0.11.8"
 	MaxInfoResponseBytes      = 32 * 1024
 	MaxStateResponseBytes     = 256 * 1024
 )
 
+// PhoneBox 0.11.7 is the initial inspected contract. In 0.11.8 the PC sample
+// fields used below are unchanged; an optional battery field was added and is
+// ignored by this allow-list parser. 0.11.8's LocalPeer check is unchanged on
+// macOS; Windows/Linux callers must run as the same OS account as the Agent.
+// Both versions remain pending live integration certification.
 var supportedAgentVersions = map[string]struct{}{
-	InitialPinnedAgentVersion: {},
+	InitialPinnedAgentVersion:   {},
+	SourceReviewedAgentVersion: {},
 }
 
 // PhoneBox Agent mirrors AgentEndpoint.Valid: these ports are in the Fetch
@@ -138,7 +145,7 @@ func (c *Client) Read(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, errors.New("PhoneBox /api/info did not return an agent version")
 	}
 	if _, ok := c.supportedVersions[version]; !ok {
-		return Snapshot{}, fmt.Errorf("unsupported PhoneBox Agent version %q; currently allow-listed version: %s", version, InitialPinnedAgentVersion)
+		return Snapshot{}, fmt.Errorf("unsupported PhoneBox Agent version %q; allow-listed versions: %s and %s", version, InitialPinnedAgentVersion, SourceReviewedAgentVersion)
 	}
 
 	var state stateResponse
