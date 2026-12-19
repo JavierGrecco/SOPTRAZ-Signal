@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,18 @@ const (
 
 type NodeBatchAcceptor interface {
 	Accept(NodeBatch, time.Time) error
+}
+
+// ContextNodeCredentialVerifier lets database-backed verifiers honor request
+// cancellation while preserving the file store's existing interface.
+type ContextNodeCredentialVerifier interface {
+	AuthenticateContext(context.Context, string) (string, error)
+}
+
+// AuthenticatedNodeBatchAcceptor rechecks the bearer credential in the same
+// transaction that commits replay and telemetry state.
+type AuthenticatedNodeBatchAcceptor interface {
+	AcceptAuthenticated(context.Context, string, string, NodeBatch, time.Time) error
 }
 
 type NodeIngestConfig struct {
@@ -128,7 +141,13 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	authenticatedDeviceID, err := h.verifier.Authenticate(token)
+	var authenticatedDeviceID string
+	var err error
+	if verifier, ok := h.verifier.(ContextNodeCredentialVerifier); ok {
+		authenticatedDeviceID, err = verifier.AuthenticateContext(r.Context(), token)
+	} else {
+		authenticatedDeviceID, err = h.verifier.Authenticate(token)
+	}
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="signal-relay"`)
 		writeIngestError(w, http.StatusUnauthorized, "invalid Node credential")
@@ -183,8 +202,19 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.state.Accept(batch, now); err != nil {
+	var acceptErr error
+	if acceptor, ok := h.state.(AuthenticatedNodeBatchAcceptor); ok {
+		acceptErr = acceptor.AcceptAuthenticated(r.Context(), token, authenticatedDeviceID, batch, now)
+	} else {
+		acceptErr = h.state.Accept(batch, now)
+	}
+	if acceptErr != nil {
+		err := acceptErr
 		switch {
+		case errors.Is(err, ErrInvalidNodeCredential):
+			w.Header().Set("WWW-Authenticate", `Bearer realm="signal-relay"`)
+			writeIngestError(w, http.StatusUnauthorized, "invalid Node credential")
+			return
 		case errors.Is(err, ErrReplayRejected):
 			writeIngestError(w, http.StatusConflict, "Node batch sequence was replayed or regressed")
 		case errors.Is(err, ErrDuplicateMetricIdentity):
