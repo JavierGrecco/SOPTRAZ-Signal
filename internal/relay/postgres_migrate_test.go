@@ -620,6 +620,33 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 			t.Fatalf("history read from suspended tenant error=%v, want ErrTenantInactive", err)
 		}
 
+		adminStore, err := NewPostgresAdminStore(db)
+		if err != nil {
+			t.Fatalf("create PostgreSQL admin store: %v", err)
+		}
+		if _, err := adminStore.CreateTeam(ctx, tenantA, "suspended-team", "Suspended Team", now); !errors.Is(err, ErrTenantInactive) {
+			t.Fatalf("team creation in suspended tenant error=%v, want ErrTenantInactive", err)
+		}
+		if _, _, err := adminStore.EnrollDevice(ctx, tenantA, teamA, "suspended-device", "Suspended Device", "linux", "amd64", now); !errors.Is(err, ErrTenantInactive) {
+			t.Fatalf("device enrollment in suspended tenant error=%v, want ErrTenantInactive", err)
+		}
+
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenants SET status = 'active' WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("reactivate tenant for team-state test: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.teams SET status = 'suspended' WHERE tenant_id = $1::uuid AND team_id = $2::uuid", tenantA, teamA); err != nil {
+			t.Fatalf("suspend team for provisioning policy test: %v", err)
+		}
+		if _, _, err := adminStore.EnrollDevice(ctx, tenantA, teamA, "suspended-team-device", "Suspended Team Device", "linux", "amd64", now); !errors.Is(err, ErrTeamInactive) {
+			t.Fatalf("device enrollment in suspended team error=%v, want ErrTeamInactive", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.teams SET status = 'active' WHERE tenant_id = $1::uuid AND team_id = $2::uuid", tenantA, teamA); err != nil {
+			t.Fatalf("reactivate team after provisioning policy test: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenants SET status = 'suspended' WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("restore suspended tenant status for defer cleanup: %v", err)
+		}
+
 		var replaySequence int64
 		if err := db.QueryRowContext(ctx, "SELECT sequence_no FROM signal.node_replay_state WHERE tenant_id = $1::uuid AND device_id = 'test-device-a'", tenantA).Scan(&replaySequence); err != nil {
 			t.Fatalf("read replay state after rejected suspended-tenant ingest: %v", err)
