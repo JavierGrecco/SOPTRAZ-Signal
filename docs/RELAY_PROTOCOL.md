@@ -108,7 +108,7 @@ Implemented in `internal/relay` (additional state-store work):
 - rejects duplicate metric identities in one incoming batch and preserves the newer measurement when a later batch carries an older sample;
 - defensive sorted snapshots, restart recovery, exclusive process lock and bounded state size (64 MiB);
 - read-only fleet-summary projection with deterministic node ordering and explicit online/stale/offline/unknown status derived from Relay `LastSeen` (defaults: 90 seconds stale threshold, 5 minutes offline threshold);
-- preservation of metric scalar values, availability and original `observedAt`; missing `LastSeen` maps to `unknown`/`null`, never to a zero metric; ambiguous duplicate metric names fail closed rather than being silently combined;
+- preservation of metric scalar values, availability and original `observedAt`; active enrolled devices with no Relay state map to `unknown`/null `LastSeen` and empty metric arrays; revoked credentials are omitted; ambiguous duplicate metric names fail closed rather than being silently combined;
 
 The TLS ingest handler uses this combined snapshot through `FileRelayStateStore.Accept`, so the replay position and latest observation set are committed together before a success acknowledgement. It remains a one-process file store; do not wire separate `FileReplayGuard` state into ingress and assume that would be atomic with the observations.
 
@@ -119,7 +119,7 @@ Still required before production or multi-node deployment:
 - live deployment validation with Nodes on separate physical hosts, including real DNS/network/firewall paths and certificate trust distribution (the local two-Node TLS integration test is not a substitute);
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
-- durable multi-instance credential/replay/latest-state backend and a trusted local fleet inventory for enrolled-but-never-seen devices;
+- production-grade durable multi-instance credential/replay/latest-state backend; the current single-process fleet inventory is derived from active credential records and Relay state;
 - a persistent Node-side offline queue and delivery across process restarts (the initial sender retries briefly and reattempts on the next polling cycle only);
 - structured redacted audit logging, service packaging, backup/restore and incident-response procedures;
 - full security review and live multi-machine deployment validation.
