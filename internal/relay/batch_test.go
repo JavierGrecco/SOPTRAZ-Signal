@@ -231,3 +231,15 @@ func TestMemoryReplayGuardBoundsDeviceState(t *testing.T) {
 		t.Fatal("guard accepted a device beyond its configured hard cap")
 	}
 }
+
+func TestNodeBatchRejectsDeviceIDsThatAreNotURLSafe(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	for _, deviceID := range []string{"", "-device", "_device", "device/name", "device name", "device?query", "máquina"} {
+		batch := validNodeBatch(now)
+		batch.DeviceID = deviceID
+		batch.Observations[0].Asset.DeviceID = deviceID
+		if err := batch.Validate(); err == nil {
+			t.Errorf("NodeBatch.Validate() accepted unsafe device ID %q", deviceID)
+		}
+	}
+}
