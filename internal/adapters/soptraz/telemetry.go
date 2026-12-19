@@ -86,6 +86,9 @@ func ImportTelemetrySnapshot(r io.Reader, deviceID, platform, architecture strin
 }
 
 func telemetrySnapshotObservations(snapshot telemetrySnapshot, asset model.AssetRef) ([]model.Observation, error) {
+	if err := validateTelemetryPlatformAvailability(snapshot, asset.Platform); err != nil {
+		return nil, err
+	}
 	collectedAt := time.Now().UTC()
 	coverage := telemetryCoverage(snapshot.CollectionStatus)
 	observations := make([]model.Observation, 0, len(snapshot.Metrics))
@@ -197,6 +200,21 @@ func ImportTelemetryNDJSONBatches(r io.Reader, deviceID, platform, architecture 
 		return nil, errors.New("telemetry NDJSON contains no records")
 	}
 	return batches, nil
+}
+
+
+func validateTelemetryPlatformAvailability(snapshot telemetrySnapshot, platform string) error {
+	for _, metric := range snapshot.Metrics {
+		linuxOnly := metric.Name == "system.process.count" || metric.Name == "system.uptime_seconds"
+		expectedUnsupported := linuxOnly && platform != "linux"
+		if expectedUnsupported && metric.Availability != "unsupported" {
+			return fmt.Errorf("telemetry metric %q must be unsupported on %s", metric.Name, platform)
+		}
+		if !expectedUnsupported && metric.Availability == "unsupported" {
+			return fmt.Errorf("telemetry metric %q cannot be unsupported on %s", metric.Name, platform)
+		}
+	}
+	return nil
 }
 
 func decodeTelemetrySnapshot(r io.Reader) (telemetrySnapshot, error) {
