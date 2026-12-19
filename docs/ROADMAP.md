@@ -16,40 +16,59 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 
 - [x] Implement the initial PhoneBox local-state adapter: version check, bounded state read and seven scalar mappings.
 - [x] Add unit tests for version rejection, redirection refusal, missing timestamps and unknown CPU values.
-- [ ] Run the adapter against an installed PhoneBox Agent 0.11.7 and add sanitized on-disk fixtures from that live test.
-- [ ] Wire the adapter into a local Signal Node command and configurable polling lifecycle.
+- [ ] Run the adapter against an installed PhoneBox Agent 0.11.7 and add sanitized on-disk fixtures from that live test. The current compatibility pin remains source-inspected, not live-certified.
+- [x] Wire the adapter into a local Signal Node command with a configurable, sequential polling lifecycle.
 - [x] Add an explicit, version-pinned SOPTRAZ `pc-check --json` importer for bounded scalar summaries.
 - [x] Expose `signal import-pc-check <file|-> <device-id>` without executing SOPTRAZ.
 - [ ] Agree a stable SOPTRAZ export contract; do not depend on internal packages.
 - [ ] Create deterministic comparison rules with conflict/partial/stale outcomes.
-- [ ] Implement the local in-memory state store.
-- [ ] Push a bounded `soptraz.signal.fleet` value to a local PhoneBox Agent.
-- [ ] Build the declarative PhoneBox widget and install guide.
+- [x] Implement a bounded local in-memory latest-observation store with atomic batch validation and stale-sample rejection.
+- [x] Implement a bounded, loopback-only PhoneBox fleet publisher client with a fixed push key, a 90-second TTL and a 64 KiB payload cap.
+- [x] Wire the publisher into a one-shot single-host CLI lifecycle that collects fresh PhoneBox state and explicitly imports a supplied SOPTRAZ report.
+- [x] Build the declarative PhoneBox widget package with exact push-key permission and an install guide.
+- [ ] Live-install and verify the widget against PhoneBox Agent 0.11.7 on Android 10+ with a recoverable renderer and desktop/browser panel; retain sanitized fixtures and document that upstream disables plugins on iOS, older Android and Android 10 single-process mode.
 - [ ] Verify privacy, size limits, failure handling and compatibility.
 
 **Exit criterion:** a single computer can combine a PhoneBox live snapshot with an explicitly imported SOPTRAZ diagnostic report, show a provenance-aware finding, and render a sanitized summary in PhoneBox. No remote fleet claims yet.
 
 ## M2 — Secure multi-machine relay
 
-- [ ] Implement TLS Relay ingress and per-node credentials.
-- [ ] Add node enrollment, rotation and revocation.
-- [ ] Add schema, size, rate, freshness, sequence and replay checks.
-- [ ] Track last-seen and stale/offline states without converting missing data to zero.
-- [ ] Aggregate several devices and expose a fleet summary.
-- [ ] Keep PhoneBox output on loopback at the Relay host.
-- [ ] Add deployment, backup and incident-response documentation.
+- [x] Define and strictly validate `signal.node-batch.v1`: bounded body and observation count, per-device identity binding, unique observation IDs and timestamp sanity.
+- [x] Add freshness checks and a bounded in-memory replay-ordering primitive for tests.
+- [x] Add a bounded single-process file-backed replay checkpoint with an exclusive lock, synced snapshots and restart-recovery tests. This is not multi-instance/database-grade production replay protection.
+- [x] Implement a local per-node credential registry with 256-bit one-time tokens, stored SHA-256 verifiers, rotation, revocation and constant-time verification; administration remains local CLI only.
+- [x] Implement HTTP identity binding that matches the verified credential to both the URL path and batch envelope.
+- [x] Implement TLS Relay ingress and HTTP middleware that invokes the authorization check before replay/fleet mutation.
+- [ ] Add a remote/central administrative enrollment workflow; current credential lifecycle commands are local-only.
+- [x] Add a combined single-process state snapshot that atomically persists replay position and latest observations together; tests cover restart recovery and replay rejection.
+- [x] Wire the combined local state store into authenticated TLS ingress.
+- [ ] Replace the single-process file store with reviewed transactional storage for production/multi-instance deployments.
+- [x] Add per-node schema, size, rate, freshness, sequence and replay enforcement with bounded concurrency and payload handling.
+- [x] Add an opt-in Node HTTPS sender with certificate verification, bearer credentials, session/sequence tracking, strict ACK validation and bounded transient retries. No persistent offline queue is implemented.
+- [x] Add a certificate provisioning, trust distribution and credential/TLS rotation runbook.
+- [x] Add a deterministic local two-Node TLS integration test for independent credentials/state, cross-device rejection and restart recovery.
+- [x] Exercise credential rotation and revocation through TLS ingress across Relay/store restarts; prove superseded and revoked tokens are rejected before state mutation.
+- [ ] Validate the Relay from Nodes running on two separate physical hosts over the intended DNS/network/firewall path.
+- [x] Derive read-only online/stale/offline/unknown status from Relay receive time; preserve missing metrics as unknown/null and never convert them to zero.
+- [x] Aggregate up to 500 device snapshots into a sorted, bounded in-process fleet summary; duplicate/ambiguous metric names fail closed.
+- [x] Publish the derived fleet summary only to a loopback PhoneBox Agent on the Relay host, opt-in and refreshed at a bounded interval with fixed push key/TTL.
+- [x] Join the local credential registry with Relay latest state so active enrolled-but-never-seen devices appear as unknown/null; exclude revoked credentials from the current fleet projection.
+- [x] Keep PhoneBox output on loopback at the Relay host.
+- [ ] Add production backup/restore, incident-response and service-management procedures after selecting the production state backend.
 
 **Exit criterion:** multiple Nodes publish safely to one Relay, which renders the current fleet in one central PhoneBox instance.
 
 ## M3 — Continuous SOPTRAZ telemetry
 
 - [ ] Implement or adopt a stable SOPTRAZ read-only telemetry export, preferably reusing Field collectors.
-- [ ] Consume versioned NDJSON/snapshot output without coupling to SOPTRAZ internal Go packages.
-- [ ] Define per-platform metric semantics and coverage.
+- [x] Consume `soptraz.telemetry.v1` snapshot and bounded NDJSON output without coupling to SOPTRAZ internal Go packages; explicit local importer validates and emits `signal.observation.v1` records.
+- [x] Add explicit per-device verified-HTTPS Relay forwarding for a finite imported snapshot; the bounded NDJSON importer validates/emits all records locally and sends one newest complete snapshot to the Relay latest-state store.
+- [x] Add a live stdin NDJSON bridge that validates one bounded record at a time and forwards every fresh snapshot as its own per-device Relay batch with one session and increasing sequence.
+- [x] Enforce platform-specific export semantics: Linux-only process-count and uptime metrics must be `unsupported` on Windows/macOS and cannot be marked unsupported on Linux.
 - [ ] Align before/after baseline sessions and repeatable workload windows.
 - [ ] Expand evidence correlation only when measurements are comparable.
 
-The proposed command `soptraz telemetry watch --interval 10s --format ndjson` is not available yet; it is a contract target, not a current dependency.
+The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements two consumer paths on this development branch: `signal import-soptraz-telemetry` is a finite one-shot import (for NDJSON files, Relay receives only the latest complete snapshot), while `signal watch-soptraz-telemetry` consumes the live Field NDJSON pipe and forwards every validated fresh snapshot as an independent Relay batch. Both paths require explicit per-device credentials and verified HTTPS to send; the live bridge keeps bounded per-record memory and one session/sequence per process but has no persistent offline queue. The exporter/importer are still proposed PRs, not released stable binaries.
 
 ## M4 — Community release
 

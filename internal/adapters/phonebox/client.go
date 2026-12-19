@@ -29,8 +29,24 @@ var supportedAgentVersions = map[string]struct{}{
 	InitialPinnedAgentVersion: {},
 }
 
+// PhoneBox Agent mirrors AgentEndpoint.Valid: these ports are in the Fetch
+// Standard's browser bad-port list and cannot serve the settings page.
+var browserBlockedAgentPorts = map[int]struct{}{
+	1719: {}, 1720: {}, 1723: {}, 2049: {}, 3659: {}, 4045: {}, 4190: {},
+	5060: {}, 5061: {}, 6000: {}, 6566: {}, 6665: {}, 6666: {}, 6667: {},
+	6668: {}, 6669: {}, 6679: {}, 6697: {}, 10080: {},
+}
+
+func validAgentPort(port int) bool {
+	if port < 1024 || port > 65535 {
+		return false
+	}
+	_, blocked := browserBlockedAgentPorts[port]
+	return !blocked
+}
+
 // Client reads only the version from /api/info and the allow-listed pc subtree
-// plus the root timestamp from /api/state. It never reads PhoneBox credentials.
+// plus frame metadata from /api/state. It never reads PhoneBox credentials.
 type Client struct {
 	baseURL           string
 	supportedVersions map[string]struct{}
@@ -40,12 +56,14 @@ type Client struct {
 
 type Snapshot struct {
 	AgentVersion string
-	ObservedAt   time.Time
+	FrameAt      time.Time
 	CollectedAt  time.Time
 	PC           PCSnapshot
 }
 
 type PCSnapshot struct {
+	Seq        int64    `json:"seq"`
+	RunID      string   `json:"runId"`
 	CPU        *float64 `json:"cpu"`
 	CPUTemp    *float64 `json:"cpuTemp"`
 	RAMUsedGB  float64  `json:"ramUsedGb"`
@@ -70,8 +88,8 @@ func NewClient(port int) (*Client, error) {
 	if port == 0 {
 		port = DefaultAgentPort
 	}
-	if port < 1024 || port > 65535 {
-		return nil, fmt.Errorf("PhoneBox port must be between 1024 and 65535")
+	if !validAgentPort(port) {
+		return nil, fmt.Errorf("PhoneBox port must be between 1024 and 65535 and not blocked by browsers")
 	}
 
 	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
@@ -133,10 +151,13 @@ func (c *Client) Read(ctx context.Context) (Snapshot, error) {
 	if state.PC == nil {
 		return Snapshot{}, errors.New("PhoneBox /api/state has no pc snapshot")
 	}
+	if strings.TrimSpace(state.PC.RunID) == "" || state.PC.Seq < 1 {
+		return Snapshot{}, errors.New("PhoneBox pc snapshot is missing its runId or positive seq sample identity")
+	}
 
 	return Snapshot{
 		AgentVersion: version,
-		ObservedAt:   time.UnixMilli(state.TimestampMS).UTC(),
+		FrameAt:      time.UnixMilli(state.TimestampMS).UTC(),
 		CollectedAt:  c.now().UTC(),
 		PC:           *state.PC,
 	}, nil
@@ -185,8 +206,11 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 	if strings.TrimSpace(asset.DeviceID) == "" || strings.TrimSpace(asset.Platform) == "" || strings.TrimSpace(asset.Architecture) == "" {
 		return nil, errors.New("asset deviceId, platform and architecture are required")
 	}
-	if s.ObservedAt.IsZero() || s.CollectedAt.IsZero() {
-		return nil, errors.New("snapshot timestamps are required")
+	if s.FrameAt.IsZero() || s.CollectedAt.IsZero() {
+		return nil, errors.New("snapshot frame and collection timestamps are required")
+	}
+	if strings.TrimSpace(s.PC.RunID) == "" || s.PC.Seq < 1 {
+		return nil, errors.New("snapshot pc runId and positive seq are required")
 	}
 
 	type metricValue struct {
@@ -229,7 +253,9 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 
 		limitations := []string{
 			"PhoneBox /api/state is a panel state contract; only an explicitly allow-listed agent version is admitted; live compatibility verification is still pending.",
-			"The root state timestamp dates the frame, not the exact sampling instant of each underlying metric.",
+			"The root ts is assigned while the state response is assembled, not when pc metrics are sampled; observedAt therefore uses Signal's collection-time proxy rather than a source sampling timestamp.",
+			"pc.runId and pc.seq identify the SystemMonitor sample; Signal suppresses repeated or regressing samples and does not treat a repeated frame as fresh evidence.",
+			"Reading /api/state invokes SystemMonitor.Read() and marks PhoneBox's panel as recently reading PC metrics; when a configured widget requests GPU data, that may activate the 15-second GPU-demand window. Signal's 20-second minimum polling interval avoids continuously refreshing that window itself.",
 			"Underlying measurement independence has not been established; this observation cannot independently corroborate another collector.",
 		}
 		if metric.name == "network.download" || metric.name == "network.upload" {
@@ -257,7 +283,7 @@ func (s Snapshot) Observations(asset model.AssetRef) ([]model.Observation, error
 				Scope:        model.ScopeHost,
 				Availability: availability,
 			},
-			ObservedAt:  s.ObservedAt,
+			ObservedAt:  s.CollectedAt,
 			CollectedAt: s.CollectedAt,
 			SampleCount: 1,
 			Coverage:    model.CoveragePartial,

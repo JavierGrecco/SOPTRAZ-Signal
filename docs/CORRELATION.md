@@ -43,6 +43,17 @@ A CPU percentage at host scope is not comparable to a process CPU percentage. Di
 | `stale` | The evidence is older than the metric's allowed freshness window. |
 | `unknown` | There is not enough valid evidence to make a supported statement. |
 
+## Current adapter constraints
+
+The current SOPTRAZ and PhoneBox adapters do not yet form a correlation engine. Their mappings must be normalized conservatively before any future rule compares them:
+
+- SOPTRAZ pc-check schema 1.4.0 exposes memory used bytes as an unsigned integer when the source field is present, plus used percent. Its report-level generated_at is not the sampling timestamp for each module. The Signal importer marks these observations as partial coverage and independence unknown.
+- PhoneBox Agent 0.11.7 exposes pc.ramUsedGb and pc.ramTotalGb in binary GiB, rounded to one decimal place. Its pc.runId and pc.seq identify the current SystemMonitor sample, but no exact sample timestamp is exposed. The root /api/state ts is generated while the response is assembled, so Signal uses its own collection time only as a timestamp proxy and refuses to emit a repeated or regressing sample as fresh evidence.
+- The current memory fields are not identical canonical paths: SOPTRAZ system.memory.used_bytes is bytes; PhoneBox memory.used is rounded GiB. A future comparison must explicitly convert GiB to bytes and account for PhoneBox's 0.1 GiB rounding. Exact equality is not a valid rule.
+- SOPTRAZ pc-check remains a one-shot diagnostic report; PhoneBox is a cached live SystemMonitor sample. Neither adapter establishes independent measurement groups today. Both use independenceGroup=unknown, so no present or future finding may call this pair corroborated without new source evidence and an explicit independence review.
+
+These constraints are part of the data contract, not optional explanatory text. A rule that cannot satisfy them must return partial, complementary, single-source or unknown rather than corroborated.
+
 ## Independence
 
 A source's `independenceGroup` represents the underlying measurement path, not the brand or process name.

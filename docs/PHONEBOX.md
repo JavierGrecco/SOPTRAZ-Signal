@@ -29,7 +29,9 @@ The discussion issue was closed by the maintainer to keep the tracker tidy; this
 
 The optional adapter connects only to `127.0.0.1` on the PhoneBox local agent port (8765 by default). It reads `GET /api/info` first and retains only the `version` field. The initial explicit allow-list contains **PhoneBox Agent 0.11.7**. If the version is missing or differs, Signal refuses to read state until that version is tested and added deliberately.
 
-For a supported version, the adapter reads `GET /api/state` and retains only its root timestamp and an allow-listed subset of `pc`:
+For a supported version, the adapter reads `GET /api/state` and retains the root frame timestamp plus an allow-listed subset of `pc`. The root `ts` is generated while the response is assembled; it is not the measurement timestamp of the cached `pc` values. Signal uses its own collection time as an explicit timestamp proxy and uses `pc.runId` plus `pc.seq` to identify and suppress repeated or regressing SystemMonitor samples. It does not present repeated state frames as new measurements. Reading `/api/state` also calls `SystemMonitor.Read()`, which marks the panel as recently reading PC metrics; PhoneBox's GPU demand window is 15 seconds, so a polling interval shorter than that can keep GPU sampling active whenever an enabled widget requests GPU data. Signal therefore defaults to 30 seconds and enforces a 20-second minimum. A single read can still activate that window for up to 15 seconds.
+
+
 
 - CPU utilization and temperature;
 - RAM used and total;
@@ -42,9 +44,13 @@ The PhoneBox phone key and webhook key are not used. A paired phone uses its own
 
 ## Signal to PhoneBox (local output)
 
-The Relay publishes an allow-listed fleet summary to `POST /api/push/soptraz.signal.fleet` on a PhoneBox agent running on the same host. Local senders do not need the webhook key.
+The Signal publisher validates the typed fleet-summary contract, caps the serialized body at PhoneBox's 64 KiB input limit, uses a fixed key and sets a 90-second TTL so an abandoned value expires. It checks the HTTP response and the returned key/version acknowledgement.
 
-Remote Nodes send only to Signal Relay with their own per-node credentials. They never call PhoneBox's webhook endpoint and never receive the global PhoneBox webhook key.
+The one-shot `signal publish-fleet` command now wires this publisher into a single-host lifecycle: it imports an explicitly supplied SOPTRAZ `pc-check --json` report, reads a fresh PhoneBox sample on loopback, checks the supplied device ID/platform/architecture metadata, builds a bounded fleet summary and publishes it to `POST /api/push/soptraz.signal.fleet`. Its finding is single-source diagnostic context only; it does not compare RAM metrics or claim corroboration. It does not launch SOPTRAZ.
+
+The publisher is loopback-only in production and sends no Authorization token. PhoneBox classifies `/api/push` as a webhook for network senders; local loopback senders do not need the webhook key. This is a working code path with a simulated HTTP integration test, not a live-certified PhoneBox 0.11.7 installation or a running Relay. The match on device ID/platform/architecture is not cryptographic identity proof.
+
+Remote Nodes must send only to Signal Relay with their own per-node credentials. They must never call PhoneBox's webhook endpoint and never receive the global PhoneBox webhook key.
 
 ## Why the PhoneBox plugin is not the companion
 
@@ -59,19 +65,12 @@ The current declarative plugin design is intentionally restricted: no `exec`, si
 }
 ```
 
-Planned tree:
+The current package is in `integrations/phonebox/plugin/soptraz-signal/`:
+- `plugin.json` declares API 1, `soptraz.signal.fleet` only, and no state reads.
+- `fleet.html`, `fleet.css`, and `fleet.js` render only the bounded summary and insert pushed content as text.
+- `locales/en.json`, `icon.svg`, `README.md`, and a no-license-grant notice complete the folder.
 
-```text
-integrations/phonebox/
-├── plugin/
-│   ├── plugin.json
-│   ├── dashboard.html
-│   ├── dashboard.css
-│   ├── dashboard.js
-│   └── locales/
-├── examples/
-└── README.md
-```
+The package has a conservative `minPhoneBox: 0.11.7` declaration. This is not proof of live compatibility. The [install and validation guide](PHONEBOX_WIDGET.md) lists the remaining real-agent/platform checks.
 
 ## How our work becomes visible in PhoneBox
 
@@ -90,3 +89,14 @@ We should not submit a placeholder listing. Once those prerequisites are met, we
 ## When an upstream change would be justified
 
 If the compatibility adapter becomes too fragile or a narrow versioned `pc` export is genuinely needed, open an upstream issue with the exact fields consumed and why. The maintainer invited that approach. Prefer a small documented read-only export interface over a fork.
+
+
+## Local Node command
+
+The first runnable Node path is documented in [docs/NODE.md](NODE.md). It polls the local PhoneBox Agent at a configurable interval (30 seconds by default, 20 seconds minimum), validates the seven allow-listed observations, updates a bounded in-memory snapshot and writes one JSON-array frame per successful poll to stdout.
+
+Example:
+
+    go run ./cmd/signal watch-phonebox --device-id workstation-01 --interval 30s
+
+This is a local collection loop only. It does not forward data to a Relay, push to PhoneBox or launch SOPTRAZ diagnostics. Use the separate `publish-fleet` command for the explicit one-shot local publish described above. Agent 0.11.7 remains source-inspected rather than live-integration-certified; the live fixture is still a release gate.
