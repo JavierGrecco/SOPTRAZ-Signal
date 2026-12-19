@@ -142,6 +142,78 @@ func BuildFleetSummary(
 	return summary, nil
 }
 
+// BuildFleetSummaryWithInventory joins the authenticated credential registry with
+// the latest received state. Active enrolled devices without a received batch are
+// represented as unknown; revoked credentials are excluded from the current fleet.
+// State entries without a credential record fail closed.
+func BuildFleetSummaryWithInventory(
+	states []RelayNodeState,
+	inventory []CredentialInfo,
+	generatedAt time.Time,
+	policy FleetFreshnessPolicy,
+) (model.FleetSummary, error) {
+	if len(inventory) > MaxRelayDevices {
+		return model.FleetSummary{}, fmt.Errorf("fleet inventory exceeds %d devices", MaxRelayDevices)
+	}
+	credentialsByDevice := make(map[string]CredentialInfo, len(inventory))
+	for index, credential := range inventory {
+		if err := validateRelayDeviceID(credential.DeviceID); err != nil {
+			return model.FleetSummary{}, fmt.Errorf("inventory[%d].deviceId: %w", index, err)
+		}
+		if credential.Generation == 0 || credential.IssuedAt.IsZero() {
+			return model.FleetSummary{}, fmt.Errorf("inventory[%d] has an invalid generation or issuedAt", index)
+		}
+		if credential.RevokedAt != nil && credential.RevokedAt.Before(credential.IssuedAt) {
+			return model.FleetSummary{}, fmt.Errorf("inventory[%d].revokedAt precedes issuedAt", index)
+		}
+		if _, exists := credentialsByDevice[credential.DeviceID]; exists {
+			return model.FleetSummary{}, fmt.Errorf("fleet inventory contains duplicate deviceId %q", credential.DeviceID)
+		}
+		credentialsByDevice[credential.DeviceID] = credential
+	}
+
+	statesByDevice := make(map[string]RelayNodeState, len(states))
+	for index, state := range states {
+		if err := validateRelayDeviceID(state.DeviceID); err != nil {
+			return model.FleetSummary{}, fmt.Errorf("states[%d].deviceId: %w", index, err)
+		}
+		if _, exists := statesByDevice[state.DeviceID]; exists {
+			return model.FleetSummary{}, fmt.Errorf("Relay state contains duplicate deviceId %q", state.DeviceID)
+		}
+		if _, exists := credentialsByDevice[state.DeviceID]; !exists {
+			return model.FleetSummary{}, fmt.Errorf("Relay state device %q is missing from credential inventory", state.DeviceID)
+		}
+		statesByDevice[state.DeviceID] = state
+	}
+
+	activeStates := make([]RelayNodeState, 0, len(inventory))
+	for _, credential := range inventory {
+		if credential.RevokedAt != nil {
+			continue
+		}
+		if state, exists := statesByDevice[credential.DeviceID]; exists {
+			activeStates = append(activeStates, state)
+			continue
+		}
+		activeStates = append(activeStates, RelayNodeState{DeviceID: credential.DeviceID})
+	}
+	return BuildFleetSummary(activeStates, generatedAt, policy)
+}
+
+// FleetSummaryWithInventory returns a read-only fleet view joined with the
+// current credential registry. It does not persist inventory or status changes.
+func (s *FileRelayStateStore) FleetSummaryWithInventory(
+	generatedAt time.Time,
+	policy FleetFreshnessPolicy,
+	inventory []CredentialInfo,
+) (model.FleetSummary, error) {
+	states, err := s.Snapshot()
+	if err != nil {
+		return model.FleetSummary{}, err
+	}
+	return BuildFleetSummaryWithInventory(states, inventory, generatedAt, policy)
+}
+
 // FleetSummary returns a read-only, time-derived view of the current in-memory
 // store. It does not persist status transitions or mutate observation values.
 func (s *FileRelayStateStore) FleetSummary(
