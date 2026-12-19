@@ -47,13 +47,13 @@ Each computer
 Important boundaries:
 
 - PhoneBox `GET /api/state` is read locally on the same computer by an optional adapter. It is a panel state contract, not a stable external schema; its root timestamp dates the frame, not the exact sample instant for every metric. Signal checks `GET /api/info` and refuses untested versions; the initial source-inspected pin is exactly `0.11.7`; live compatibility certification is still pending.
-- The local adapter extracts only the `pc` fields it explicitly supports and the root observation timestamp. It drops every other state and info field.
+- The local adapter extracts only the `pc` fields it explicitly supports and the root observation timestamp. It drops every other state and info field. The SOPTRAZ adapter also supports explicit import of the independent `soptraz.telemetry.v1` snapshot or bounded NDJSON stream with `signal import-soptraz-telemetry`; device ID, platform and architecture must be supplied out-of-band. This import writes validated observations to stdout only and does not execute SOPTRAZ or forward telemetry.
 - Remote Signal Nodes can opt in to authenticate to the Signal Relay with individual device credentials over verified TLS. They never receive PhoneBox's phone key or webhook key. Remote transmission is disabled by default; configure `watch-phonebox --relay-url ... --relay-token-file ...` explicitly. The Node batch contract and HTTPS transport are documented in [Relay protocol](docs/RELAY_PROTOCOL.md).
 - The Relay is intended to send the aggregate to the PhoneBox agent on loopback. The webhook key is not needed for a local sender.
 - PhoneBox declarative plugins have no network access or sidecar execution. Signal performs I/O; the plugin only renders a declared pushed value.
 - A PhoneBox-derived metric and a SOPTRAZ-derived metric are not automatically independent evidence. Correlation rules must account for shared underlying OS APIs and collector families.
 
-See [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [Upstream contract audit](docs/CONTRACT_AUDIT.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), [PhoneBox integration](docs/PHONEBOX.md), [Relay protocol](docs/RELAY_PROTOCOL.md), [Relay deployment and rotation runbook](docs/RELAY_DEPLOYMENT.md), and the [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
+See [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [SOPTRAZ telemetry v1 adapter](docs/SOPTRAZ_TELEMETRY.md), [Upstream contract audit](docs/CONTRACT_AUDIT.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), [PhoneBox integration](docs/PHONEBOX.md), [Relay protocol](docs/RELAY_PROTOCOL.md), [Relay deployment and rotation runbook](docs/RELAY_DEPLOYMENT.md), and the [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
 
 ## Current implementation
 
