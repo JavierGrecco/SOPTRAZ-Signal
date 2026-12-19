@@ -341,14 +341,24 @@ func (s *FileCredentialStore) Revoke(deviceID string, now time.Time) error {
 // Authenticate validates a token and returns its bound device ID. Every
 // stored digest is compared in constant time; plaintext tokens are never kept
 // in the store. Invalid, revoked and unknown credentials share one error.
+// ValidateNodeCredentialToken checks the canonical encoding and 256-bit entropy shape
+// of a bearer token without consulting a credential registry.
+func ValidateNodeCredentialToken(token string) error {
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(raw) != NodeCredentialBytes || base64.RawURLEncoding.EncodeToString(raw) != token {
+		return ErrInvalidNodeCredential
+	}
+	return nil
+}
+
 func (s *FileCredentialStore) Authenticate(token string) (string, error) {
 	if s == nil {
 		return "", ErrInvalidNodeCredential
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(raw) != NodeCredentialBytes || base64.RawURLEncoding.EncodeToString(raw) != token {
+	if err := ValidateNodeCredentialToken(token); err != nil {
 		return "", ErrInvalidNodeCredential
 	}
+	raw, _ := base64.RawURLEncoding.DecodeString(token)
 	digest := sha256.Sum256(raw)
 
 	s.mu.Lock()
