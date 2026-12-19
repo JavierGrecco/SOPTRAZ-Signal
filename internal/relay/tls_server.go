@@ -35,12 +35,19 @@ func NewTLSRelayServer(address, certificateFile, privateKeyFile string, handler 
 	if handler == nil {
 		return nil, errors.New("Relay HTTP handler is required")
 	}
-	keyInfo, err := os.Stat(privateKeyFile)
+	certificateInfo, err := os.Lstat(certificateFile)
+	if err != nil {
+		return nil, errors.New("cannot inspect TLS certificate file")
+	}
+	if !certificateInfo.Mode().IsRegular() || certificateInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("TLS certificate path must be a regular file, not a symlink")
+	}
+	keyInfo, err := os.Lstat(privateKeyFile)
 	if err != nil {
 		return nil, errors.New("cannot inspect TLS private key file")
 	}
-	if !keyInfo.Mode().IsRegular() {
-		return nil, errors.New("TLS private key path must be a regular file")
+	if !keyInfo.Mode().IsRegular() || keyInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("TLS private key path must be a regular file, not a symlink")
 	}
 	// On Unix, reject group/world-readable private keys. Windows deployments
 	// must restrict the key file with filesystem ACLs to the Relay service.
