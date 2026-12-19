@@ -18,7 +18,13 @@ Import a bounded NDJSON stream produced by `soptraz telemetry watch`:
 signal import-soptraz-telemetry --ndjson telemetry.ndjson device-01 linux amd64
 ~~~
 
-The importer also accepts `-` in place of the file path to read stdin. The `--ndjson` option must precede positional arguments. Output is a JSON array of validated `signal.observation.v1` records on stdout. Errors are written to stderr and no partial observation array is emitted for an invalid input.
+Optional explicit forwarding to a Signal Relay over verified HTTPS:
+
+~~~sh
+signal import-soptraz-telemetry --relay-url https://relay.example.test --relay-token-file /secure/path/device-01.token telemetry-snapshot.json device-01 linux amd64
+~~~
+
+For a private Relay CA, add `--relay-ca-bundle /secure/path/relay-ca.pem`. The Node token file must be a regular, non-symlink file; on Unix it must be private (mode `0600`). The command uses the existing per-device bearer credential and the Node Relay HTTPS client; it never uses PhoneBox keys. Forwarding is disabled unless `--relay-url` and `--relay-token-file` are both explicitly supplied.The importer also accepts `-` in place of the file path to read stdin. The `--ndjson` option must precede positional arguments. Output is a JSON array of validated `signal.observation.v1` records on stdout. Errors are written to stderr and no partial observation array is emitted for an invalid input. When Relay forwarding is explicitly enabled, the entire input is validated first and the JSON array is still emitted locally. A single JSON snapshot is sent as one batch. For NDJSON, every record is validated and emitted locally, but only the final (newest) complete snapshot is sent once; Signal Relay stores latest metric state and is not a time-series archive. NDJSON `generated_at` values must be monotonic.
 
 ## Identity and platform metadata
 
@@ -54,6 +60,6 @@ On Windows and macOS, the current upstream v1 exporter marks Linux-only process-
 
 ## Operational boundaries
 
-This is an explicit local import command. It does not execute SOPTRAZ, invoke a shell, scan the machine, write files, open network connections, submit data to Relay or PhoneBox, persist observations, or generate findings. The JSON array must be passed to a separate, explicitly configured Signal workflow by the operator.
+This is an explicit import command. It does not execute SOPTRAZ, invoke a shell, scan the machine, write files or generate findings. Without the optional Relay flags it performs no network I/O and writes only the observation array to stdout. With Relay forwarding enabled, it sends one complete snapshot over verified HTTPS to the configured Relay using the matching device credential. It does not submit to PhoneBox or persist observations on the Node.
 
 The upstream export is a distinct low-impact collector and must not be confused with `pc-check --json`, which remains a one-shot diagnostic report. Do not schedule repeated `pc-check` executions as a telemetry source. Neither this adapter nor the v1 export declares device health or causality.
