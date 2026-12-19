@@ -125,11 +125,16 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet {
 		pathDeviceID, ok := nodeHistoryDeviceIDFromPath(r.URL.Path)
-		if !ok {
-			writeIngestError(w, http.StatusNotFound, "route not found")
+		if ok {
+			h.serveNodeHistory(w, r, pathDeviceID)
 			return
 		}
-		h.serveNodeHistory(w, r, pathDeviceID)
+		if _, ok := nodeDeviceIDFromPath(r.URL.Path); ok {
+			w.Header().Set("Allow", http.MethodPost)
+			writeIngestError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		writeIngestError(w, http.StatusNotFound, "route not found")
 		return
 	}
 	if r.Method != http.MethodPost {
