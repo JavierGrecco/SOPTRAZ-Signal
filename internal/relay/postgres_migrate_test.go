@@ -3,11 +3,15 @@ package relay
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 )
 
 func TestSplitPostgresMigration(t *testing.T) {
@@ -120,6 +124,16 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "INSERT INTO signal.teams (tenant_id, slug, display_name) VALUES ($1, 'ops', 'Operations') RETURNING team_id::text", tenantB).Scan(&teamB); err != nil {
 		t.Fatalf("insert team B: %v", err)
 	}
+	tokenA := postgresTestCredential(t)
+	tokenB := postgresTestCredential(t)
+	hashA, _, err := postgresCredentialHash(tokenA)
+	if err != nil {
+		t.Fatalf("hash test credential A: %v", err)
+	}
+	hashB, _, err := postgresCredentialHash(tokenB)
+	if err != nil {
+		t.Fatalf("hash test credential B: %v", err)
+	}
 	for _, pair := range []struct{ tenant, team, device string }{
 		{tenant: tenantA, team: teamA, device: "test-device-a"},
 		{tenant: tenantB, team: teamB, device: "test-device-b"},
@@ -130,6 +144,13 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "INSERT INTO signal.tenant_data_policies (tenant_id, history_retention_days) VALUES ($1, 90)", pair.tenant); err != nil {
 			t.Fatalf("insert retention policy for %s: %v", pair.tenant, err)
 		}
+	}
+
+	if _, err := db.ExecContext(ctx, "INSERT INTO signal.node_credentials (tenant_id, device_id, token_hash, generation, issued_at) VALUES ($1::uuid, $2, $3, 1, $4)", tenantA, "test-device-a", hashA, time.Now().UTC().Add(-time.Hour)); err != nil {
+		t.Fatalf("insert tenant A credential: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO signal.node_credentials (tenant_id, device_id, token_hash, generation, issued_at) VALUES ($1::uuid, $2, $3, 1, $4)", tenantB, "test-device-b", hashB, time.Now().UTC().Add(-time.Hour)); err != nil {
+		t.Fatalf("insert tenant B credential: %v", err)
 	}
 
 	role := "signal_rls_test_" + uniqueSuffix(t)
@@ -147,6 +168,9 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.tenants, signal.teams, signal.tenant_data_policies, signal.devices, signal.node_credentials, signal.node_replay_state, signal.node_ingest_batches, signal.node_observation_history, signal.node_latest_observations, signal.principals, signal.role_assignments, signal.audit_events TO "+quotedRole); err != nil {
 		t.Fatalf("grant tenant data reads: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "GRANT INSERT, UPDATE ON signal.node_credentials, signal.node_replay_state, signal.node_ingest_batches, signal.node_observation_history, signal.node_latest_observations TO "+quotedRole); err != nil {
+		t.Fatalf("grant transactional ingest privileges: %v", err)
 	}
 
 	connection, err := db.Conn(ctx)
@@ -205,6 +229,184 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if visible != 0 {
 			t.Fatalf("tenant context leaked after %s; visible tenants=%d", tenant.name, visible)
 		}
+
+	// The credential-hash policy permits a token lookup before the tenant
+	// identity is known, but does not expose either tenant's other credentials.
+	t.Run("credential hash lookup is narrow and tenant independent", func(t *testing.T) {
+		tx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin credential lookup transaction: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		_, hashHex, err := postgresCredentialHash(tokenA)
+		if err != nil {
+			t.Fatalf("hash token A: %v", err)
+		}
+		if err := setPostgresLocalSetting(ctx, tx, "signal.credential_hash", hashHex); err != nil {
+			t.Fatalf("set credential hash scope: %v", err)
+		}
+		var device string
+		if err := tx.QueryRowContext(ctx, "SELECT device_id FROM signal.node_credentials").Scan(&device); err != nil {
+			t.Fatalf("lookup matching credential: %v", err)
+		}
+		if device != "test-device-a" {
+			t.Fatalf("credential lookup returned device %q, want tenant A device", device)
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM signal.devices").Scan(&visible); err != nil {
+			t.Fatalf("credential hash must not expose device rows: %v", err)
+		}
+		if visible != 0 {
+			t.Fatalf("credential hash exposed %d device rows without tenant scope, want 0", visible)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit credential lookup transaction: %v", err)
+		}
+	})
+
+	t.Run("transactional ingest stores history and preserves latest ordering", func(t *testing.T) {
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		first := postgresTestNodeBatch("test-device-a", 1, now.Add(-2*time.Second), now.Add(-3*time.Second), now.Add(-2500*time.Millisecond), "42", model.AvailabilityAvailable, "history-cpu-1")
+		tx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin first ingest transaction: %v", err)
+		}
+		_, hashHex, err := postgresCredentialHash(tokenA)
+		if err != nil {
+			t.Fatalf("hash token A: %v", err)
+		}
+		hash, _, _ := postgresCredentialHash(tokenA)
+		if err := acceptPostgresNodeBatch(ctx, tx, hash, hashHex, "test-device-a", first, now); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("accept first batch: %v", err)
+		}
+		var historyCount, latestCount, batchCount int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_observation_history").Scan(&historyCount); err != nil {
+			t.Fatalf("count first history row: %v", err)
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_latest_observations").Scan(&latestCount); err != nil {
+			t.Fatalf("count first latest row: %v", err)
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_ingest_batches").Scan(&batchCount); err != nil {
+			t.Fatalf("count first batch ledger row: %v", err)
+		}
+		if historyCount != 1 || latestCount != 1 || batchCount != 1 {
+			t.Fatalf("first ingest counts history=%d latest=%d batches=%d, want 1 each", historyCount, latestCount, batchCount)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit first ingest transaction: %v", err)
+		}
+
+		duplicateTx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin replay transaction: %v", err)
+		}
+		if err := acceptPostgresNodeBatch(ctx, duplicateTx, hash, hashHex, "test-device-a", first, now); !errors.Is(err, ErrReplayRejected) {
+			_ = duplicateTx.Rollback()
+			t.Fatalf("replayed batch error = %v, want ErrReplayRejected", err)
+		}
+		_ = duplicateTx.Rollback()
+
+		// Revoke history INSERT for one attempt. The batch ledger insert happens
+		// first; its rollback must leave replay and latest state unchanged.
+		if _, err := db.ExecContext(ctx, "REVOKE INSERT ON signal.node_observation_history FROM "+quotedRole); err != nil {
+			t.Fatalf("revoke history insert for rollback test: %v", err)
+		}
+		late := postgresTestNodeBatch("test-device-a", 2, now.Add(-time.Second), now.Add(-4*time.Second), now.Add(-500*time.Millisecond), "null", model.AvailabilityUnavailable, "history-cpu-late")
+		failedTx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin forced rollback transaction: %v", err)
+		}
+		if err := acceptPostgresNodeBatch(ctx, failedTx, hash, hashHex, "test-device-a", late, now.Add(time.Second)); !errors.Is(err, ErrRelayStatePersistence) {
+			_ = failedTx.Rollback()
+			t.Fatalf("forced history write error = %v, want ErrRelayStatePersistence", err)
+		}
+		_ = failedTx.Rollback()
+		if _, err := db.ExecContext(ctx, "GRANT INSERT ON signal.node_observation_history TO "+quotedRole); err != nil {
+			t.Fatalf("restore history insert privilege: %v", err)
+		}
+
+		verifyTx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin post-rollback verification transaction: %v", err)
+		}
+		if _, err := verifyTx.ExecContext(ctx, "SELECT set_config('signal.tenant_id', $1, true)", tenantA); err != nil {
+			_ = verifyTx.Rollback()
+			t.Fatalf("set tenant for post-rollback verification: %v", err)
+		}
+		var replaySequence int64
+		if err := verifyTx.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_ingest_batches").Scan(&batchCount); err != nil {
+			t.Fatalf("count batch ledger after rollback: %v", err)
+		}
+		if err := verifyTx.QueryRowContext(ctx, "SELECT sequence_no FROM signal.node_replay_state WHERE device_id = 'test-device-a'").Scan(&replaySequence); err != nil {
+			t.Fatalf("read replay sequence after rollback: %v", err)
+		}
+		if batchCount != 1 || replaySequence != 1 {
+			t.Fatalf("rollback left batches=%d sequence=%d, want 1 and 1", batchCount, replaySequence)
+		}
+		if err := verifyTx.Commit(); err != nil {
+			t.Fatalf("commit post-rollback verification: %v", err)
+		}
+
+		lateTx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin late observation transaction: %v", err)
+		}
+		if err := acceptPostgresNodeBatch(ctx, lateTx, hash, hashHex, "test-device-a", late, now.Add(time.Second)); err != nil {
+			_ = lateTx.Rollback()
+			t.Fatalf("accept late observation: %v", err)
+		}
+		if err := lateTx.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_observation_history").Scan(&historyCount); err != nil {
+			t.Fatalf("count historical observations: %v", err)
+		}
+		var latestValue, latestAvailability string
+		if err := lateTx.QueryRowContext(ctx, "SELECT value_json::text, availability FROM signal.node_latest_observations WHERE device_id = 'test-device-a'").Scan(&latestValue, &latestAvailability); err != nil {
+			t.Fatalf("read latest observation: %v", err)
+		}
+		var nullHistory int
+		if err := lateTx.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_observation_history WHERE availability = 'unavailable' AND value_json = 'null'::jsonb").Scan(&nullHistory); err != nil {
+			t.Fatalf("count unavailable historical observation: %v", err)
+		}
+		if historyCount != 2 || latestValue != "42" || latestAvailability != "available" || nullHistory != 1 {
+			t.Fatalf("late sample results history=%d latest=%s/%s unavailableHistory=%d; want 2, 42/available, 1", historyCount, latestValue, latestAvailability, nullHistory)
+		}
+		if err := lateTx.Commit(); err != nil {
+			t.Fatalf("commit late observation transaction: %v", err)
+		}
+	})
+	}
+}
+
+func postgresTestCredential(t *testing.T) string {
+	t.Helper()
+	raw := make([]byte, NodeCredentialBytes)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatalf("generate test credential: %v", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+func postgresTestNodeBatch(deviceID string, sequence uint64, sentAt, observedAt, collectedAt time.Time, value string, availability model.Availability, observationID string) NodeBatch {
+	return NodeBatch{
+		SchemaVersion: NodeBatchSchemaV1,
+		DeviceID:      deviceID,
+		SessionID:     "test-session-0123456789",
+		Sequence:      sequence,
+		SentAt:        sentAt,
+		Observations: []model.Observation{{
+			SchemaVersion: model.ObservationSchemaV1,
+			ID:            observationID,
+			Asset:         model.AssetRef{DeviceID: deviceID, Platform: "linux", Architecture: "amd64"},
+			Producer: model.ProducerRef{
+				Product: model.ProductPhoneBox, Component: "phonebox-agent", Version: "0.11.7",
+				AdapterID: "phonebox", AdapterVersion: "1", CollectorFamily: "system",
+				MeasurementPath: "/api/state/pc", IndependenceGroup: "os-counters",
+			},
+			Metric: model.Metric{
+				Name: "cpu.utilization", Value: json.RawMessage(value), Unit: "percent",
+				Scope: model.ScopeHost, Availability: availability,
+			},
+			ObservedAt: observedAt, CollectedAt: collectedAt, SampleCount: 1, Coverage: model.CoverageComplete,
+		}},
 	}
 }
 
