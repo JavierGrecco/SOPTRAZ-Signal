@@ -131,13 +131,13 @@ func runRelayMigratePostgres(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if flags.NArg() != 0 || flags.NFlag() != 0 {
-		_, _ = fmt.Fprintln(stderr, "relay migrate-postgres takes no arguments; set SIGNAL_DATABASE_URL in the service environment")
+		_, _ = fmt.Fprintln(stderr, "relay migrate-postgres takes no arguments; set SIGNAL_MIGRATOR_DATABASE_URL in the migration environment")
 		return 2
 	}
 
-	connectionURL := strings.TrimSpace(os.Getenv("SIGNAL_DATABASE_URL"))
+	connectionURL := strings.TrimSpace(os.Getenv("SIGNAL_MIGRATOR_DATABASE_URL"))
 	if connectionURL == "" {
-		_, _ = fmt.Fprintln(stderr, "PostgreSQL URL is required; set SIGNAL_DATABASE_URL in the service environment")
+		_, _ = fmt.Fprintln(stderr, "PostgreSQL URL is required; set SIGNAL_MIGRATOR_DATABASE_URL in the migration environment")
 		return 2
 	}
 
@@ -160,16 +160,17 @@ func runRelayMigratePostgres(args []string, stdout, stderr io.Writer) int {
 func runRelayServe(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("relay serve", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	storageMode := flags.String("storage", "file", "Relay persistence backend: file (single-process pilot) or postgres (shared transactional storage)")
 	listenAddress := flags.String("listen", "127.0.0.1:8443", "TLS listen address (default: loopback only)")
 	allowRemote := flags.Bool("allow-remote", false, "allow binding to non-loopback interfaces (requires explicit TLS/network firewall configuration)")
-	credentialPath := flags.String("credential-file", "", "private per-node credential store path (required)")
-	statePath := flags.String("state-file", "", "private combined Relay state file path (required)")
+	credentialPath := flags.String("credential-file", "", "private per-node credential store path (required for --storage file)")
+	statePath := flags.String("state-file", "", "private combined Relay state file path (required for --storage file)")
 	certificateFile := flags.String("tls-cert", "", "TLS server certificate PEM file (required)")
 	privateKeyFile := flags.String("tls-key", "", "TLS server private key PEM file (required)")
 	maxConcurrent := flags.Int("max-concurrent", relay.DefaultRelayMaxConcurrent, "maximum concurrent ingest requests")
 	requestsPerMinute := flags.Float64("requests-per-minute", relay.DefaultRelayRequestsPerMinute, "per-node request rate")
 	requestBurst := flags.Int("request-burst", relay.DefaultRelayRequestBurst, "per-node request burst")
-	phoneBoxPublish := flags.Bool("phonebox-publish", false, "opt in to publishing the fleet summary to a PhoneBox Agent on loopback")
+	phoneBoxPublish := flags.Bool("phonebox-publish", false, "opt in to publishing the fleet summary to a PhoneBox Agent on loopback (file storage only)")
 	phoneBoxPort := flags.Int("phonebox-port", phonebox.DefaultAgentPort, "local PhoneBox Agent port (used only with --phonebox-publish)")
 	phoneBoxInterval := flags.Duration("phonebox-publish-interval", DefaultRelayPhoneBoxPublishInterval, "local PhoneBox fleet refresh interval (10s–1m)")
 	if err := flags.Parse(args); err != nil {
@@ -179,16 +180,33 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "relay serve does not accept positional arguments")
 		return 2
 	}
+	mode := strings.ToLower(strings.TrimSpace(*storageMode))
+	if mode != "file" && mode != "postgres" {
+		_, _ = fmt.Fprintln(stderr, "--storage must be either file or postgres")
+		return 2
+	}
 	if !*allowRemote && !isLoopbackRelayListenAddress(*listenAddress) {
 		_, _ = fmt.Fprintln(stderr, "non-loopback Relay binding requires explicit --allow-remote")
 		return 2
 	}
-	if strings.TrimSpace(*credentialPath) == "" ||
-		strings.TrimSpace(*statePath) == "" ||
-		strings.TrimSpace(*certificateFile) == "" ||
-		strings.TrimSpace(*privateKeyFile) == "" {
-		_, _ = fmt.Fprintln(stderr, "relay serve requires --credential-file, --state-file, --tls-cert and --tls-key")
+	if strings.TrimSpace(*certificateFile) == "" || strings.TrimSpace(*privateKeyFile) == "" {
+		_, _ = fmt.Fprintln(stderr, "relay serve requires --tls-cert and --tls-key")
 		return 2
+	}
+	if mode == "file" {
+		if strings.TrimSpace(*credentialPath) == "" || strings.TrimSpace(*statePath) == "" {
+			_, _ = fmt.Fprintln(stderr, "relay serve --storage file requires --credential-file and --state-file")
+			return 2
+		}
+	} else {
+		if strings.TrimSpace(*credentialPath) != "" || strings.TrimSpace(*statePath) != "" {
+			_, _ = fmt.Fprintln(stderr, "--credential-file and --state-file are only valid with --storage file")
+			return 2
+		}
+		if *phoneBoxPublish {
+			_, _ = fmt.Fprintln(stderr, "--phonebox-publish is currently supported only with --storage file")
+			return 2
+		}
 	}
 	if !*phoneBoxPublish {
 		if *phoneBoxPort != phonebox.DefaultAgentPort || *phoneBoxInterval != DefaultRelayPhoneBoxPublishInterval {
@@ -200,23 +218,64 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	credentials, err := relay.OpenFileCredentialStore(*credentialPath)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "open Relay credential store: %v\n", err)
-		return 1
-	}
-	defer func() { _ = credentials.Close() }()
+	var verifier relay.NodeCredentialVerifier
+	var stateAcceptor relay.NodeBatchAcceptor
+	var fileCredentials *relay.FileCredentialStore
+	var fileState *relay.FileRelayStateStore
+	switch mode {
+	case "file":
+		credentials, err := relay.OpenFileCredentialStore(*credentialPath)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "open Relay credential store: %v\n", err)
+			return 1
+		}
+		fileCredentials = credentials
+		defer func() { _ = fileCredentials.Close() }()
 
-	state, err := relay.OpenFileRelayStateStore(*statePath)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "open Relay state store: %v\n", err)
-		return 1
+		state, err := relay.OpenFileRelayStateStore(*statePath)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "open Relay state store: %v\n", err)
+			return 1
+		}
+		fileState = state
+		defer func() { _ = fileState.Close() }()
+		verifier = fileCredentials
+		stateAcceptor = fileState
+
+	case "postgres":
+		connectionURL := strings.TrimSpace(os.Getenv("SIGNAL_MIGRATOR_DATABASE_URL"))
+		if connectionURL == "" {
+			_, _ = fmt.Fprintln(stderr, "PostgreSQL runtime URL is required; set SIGNAL_DATABASE_URL in the Relay service environment")
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		db, err := relay.OpenPostgresDatabase(ctx, connectionURL)
+		if err != nil {
+			cancel()
+			_, _ = fmt.Fprintf(stderr, "connect to PostgreSQL runtime database: %v\n", err)
+			return 1
+		}
+		if err := relay.VerifyPostgresSchema(ctx, db); err != nil {
+			cancel()
+			_ = db.Close()
+			_, _ = fmt.Fprintf(stderr, "PostgreSQL Relay schema is not ready: %v\n", err)
+			return 1
+		}
+		cancel()
+		store, err := relay.NewPostgresRelayStore(db)
+		if err != nil {
+			_ = db.Close()
+			_, _ = fmt.Fprintf(stderr, "configure PostgreSQL Relay store: %v\n", err)
+			return 1
+		}
+		defer func() { _ = db.Close() }()
+		verifier = store
+		stateAcceptor = store
 	}
-	defer func() { _ = state.Close() }()
 
 	handler, err := relay.NewNodeIngestHandler(relay.NodeIngestConfig{
-		Verifier:          credentials,
-		State:             state,
+		Verifier:          verifier,
+		State:             stateAcceptor,
 		MaxConcurrent:     *maxConcurrent,
 		RequestsPerMinute: *requestsPerMinute,
 		RequestBurst:      *requestBurst,
@@ -251,7 +310,7 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		publisherDone = make(chan struct{})
 		go func() {
 			defer close(publisherDone)
-			source := relayCredentialBackedFleetSource{state: state, credentials: credentials}
+			source := relayCredentialBackedFleetSource{state: fileState, credentials: fileCredentials}
 			if err := runRelayPhoneBoxPublisher(ctx, source, fleetPublisher, *phoneBoxInterval, stderr); err != nil && ctx.Err() == nil {
 				_, _ = fmt.Fprintf(stderr, "configure Relay PhoneBox publisher: %v\n", err)
 			}
@@ -270,6 +329,11 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		serveErrors <- server.ServeTLS(listener, "", "")
 	}()
 	_, _ = fmt.Fprintf(stdout, "Signal Relay HTTPS ingest listening on %s\n", listener.Addr())
+	if mode == "postgres" {
+		_, _ = fmt.Fprintln(stdout, "Storage: PostgreSQL shared transactional backend.")
+	} else {
+		_, _ = fmt.Fprintln(stdout, "Storage: single-process file pilot.")
+	}
 	_, _ = fmt.Fprintln(stdout, "Only authenticated Node observation batches are accepted; remote commands are not supported.")
 	select {
 	case err := <-serveErrors:
@@ -670,8 +734,8 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
-	_, _ = fmt.Fprintln(w, "  signal relay migrate-postgres (uses SIGNAL_DATABASE_URL; remote URLs require sslmode=verify-full)")
-	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem> [--allow-remote] [--phonebox-publish]")
+	_, _ = fmt.Fprintln(w, "  signal relay migrate-postgres (uses SIGNAL_MIGRATOR_DATABASE_URL; remote URLs require sslmode=verify-full)")
+	_, _ = fmt.Fprintln(w, "  signal relay serve --storage file|postgres --tls-cert <pem> --tls-key <pem> [--credential-file <path> --state-file <path>] [--allow-remote] [--phonebox-publish]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
