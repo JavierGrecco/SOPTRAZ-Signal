@@ -85,7 +85,7 @@ func BuildSingleHostFleetSummary(
 		return model.FleetSummary{}, errors.New("fresh PhoneBox collection time is required for fleet lastSeen")
 	}
 
-	var findings []model.Finding
+	findings := make([]model.Finding, 0)
 	if len(diagnosticObservations) > 0 {
 		var findingsErr error
 		findings, findingsErr = buildSOPTRAZContextFindings(snapshot, generatedAt.UTC())
