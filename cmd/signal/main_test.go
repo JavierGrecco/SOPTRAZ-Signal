@@ -677,7 +677,6 @@ func TestWatchPhoneBoxRequiresRelayCredentialsOnlyWhenForwardingEnabled(t *testi
 	}
 }
 
-
 func TestRelayUnknownCommandUsageIncludesRetention(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := run([]string{"relay", "unknown"}, &stdout, &stderr)
