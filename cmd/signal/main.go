@@ -130,6 +130,9 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 	maxConcurrent := flags.Int("max-concurrent", relay.DefaultRelayMaxConcurrent, "maximum concurrent ingest requests")
 	requestsPerMinute := flags.Float64("requests-per-minute", relay.DefaultRelayRequestsPerMinute, "per-node request rate")
 	requestBurst := flags.Int("request-burst", relay.DefaultRelayRequestBurst, "per-node request burst")
+	phoneBoxPublish := flags.Bool("phonebox-publish", false, "opt in to publishing the fleet summary to a PhoneBox Agent on loopback")
+	phoneBoxPort := flags.Int("phonebox-port", phonebox.DefaultAgentPort, "local PhoneBox Agent port (used only with --phonebox-publish)")
+	phoneBoxInterval := flags.Duration("phonebox-publish-interval", DefaultRelayPhoneBoxPublishInterval, "local PhoneBox fleet refresh interval (10s–1m)")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -146,6 +149,15 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		strings.TrimSpace(*certificateFile) == "" ||
 		strings.TrimSpace(*privateKeyFile) == "" {
 		_, _ = fmt.Fprintln(stderr, "relay serve requires --credential-file, --state-file, --tls-cert and --tls-key")
+		return 2
+	}
+	if !*phoneBoxPublish {
+		if *phoneBoxPort != phonebox.DefaultAgentPort || *phoneBoxInterval != DefaultRelayPhoneBoxPublishInterval {
+			_, _ = fmt.Fprintln(stderr, "--phonebox-port and --phonebox-publish-interval require --phonebox-publish")
+			return 2
+		}
+	} else if *phoneBoxInterval < MinRelayPhoneBoxPublishInterval || *phoneBoxInterval > MaxRelayPhoneBoxPublishInterval {
+		_, _ = fmt.Fprintf(stderr, "--phonebox-publish-interval must be between %s and %s\n", MinRelayPhoneBoxPublishInterval, MaxRelayPhoneBoxPublishInterval)
 		return 2
 	}
 
@@ -174,6 +186,15 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "configure Relay ingest: %v\n", err)
 		return 2
 	}
+	var fleetPublisher relayFleetSummaryPublisher
+	if *phoneBoxPublish {
+		localPhoneBox, err := phonebox.NewClient(*phoneBoxPort)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "configure local PhoneBox fleet publisher: %v\n", err)
+			return 2
+		}
+		fleetPublisher = localPhoneBox
+	}
 	server, err := relay.NewTLSRelayServer(*listenAddress, *certificateFile, *privateKeyFile, handler)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "configure Relay TLS server: %v\n", err)
@@ -186,7 +207,24 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 	}
 
 	ctx, stop := signals.NotifyContext(context.Background(), relayShutdownSignals()...)
-	defer stop()
+	var publisherDone chan struct{}
+	if fleetPublisher != nil {
+		publisherDone = make(chan struct{})
+		go func() {
+			defer close(publisherDone)
+			if err := runRelayPhoneBoxPublisher(ctx, state, fleetPublisher, *phoneBoxInterval, stderr); err != nil && ctx.Err() == nil {
+				_, _ = fmt.Fprintf(stderr, "configure Relay PhoneBox publisher: %v\n", err)
+			}
+		}()
+		_, _ = fmt.Fprintf(stdout, "Local PhoneBox fleet publication enabled on loopback port %d (refresh %s, push TTL %s)\n",
+			*phoneBoxPort, *phoneBoxInterval, phonebox.DefaultFleetPushTTL)
+	}
+	defer func() {
+		stop()
+		if publisherDone != nil {
+			<-publisherDone
+		}
+	}()
 	serveErrors := make(chan error, 1)
 	go func() {
 		serveErrors <- server.ServeTLS(listener, "", "")
@@ -590,7 +628,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
-	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem> [--allow-remote]")
+	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem> [--allow-remote] [--phonebox-publish]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
@@ -601,5 +639,6 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
 	_, _ = fmt.Fprintln(w, "and publishes one bounded summary to the local PhoneBox Agent.")
 	_, _ = fmt.Fprintln(w, "relay credential manages local per-node credentials; enroll/rotate prints the token once.")
-	_, _ = fmt.Fprintln(w, "relay serve starts the TLS-only Node observation ingress; it never accepts remote commands.")
+	_, _ = fmt.Fprintln(w, "relay serve starts the TLS-only Node observation ingress; optional --phonebox-publish sends the derived fleet summary to a PhoneBox Agent on loopback.")
+	_, _ = fmt.Fprintln(w, "PhoneBox publication is disabled by default and never uses a PhoneBox webhook key.")
 }
