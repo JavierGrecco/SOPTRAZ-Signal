@@ -434,6 +434,61 @@ func TestRelayServePhoneBoxPublisherRejectsBrowserBlockedLocalPort(t *testing.T)
 	}
 }
 
+func TestRelayServePostgresModeRequiresRuntimeDatabaseURL(t *testing.T) {
+	t.Setenv("SIGNAL_DATABASE_URL", "")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"relay", "serve", "--storage", "postgres",
+		"--tls-cert", filepath.Join(t.TempDir(), "cert.pem"),
+		"--tls-key", filepath.Join(t.TempDir(), "key.pem"),
+	}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "SIGNAL_DATABASE_URL") {
+		t.Fatalf("PostgreSQL mode without runtime DSN: exit=%d stderr=%s", code, stderr.String())
+	}
+}
+
+func TestRelayServePostgresModeRejectsFileStateAndPhoneBoxPublisher(t *testing.T) {
+	t.Run("file flags are rejected", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{
+			"relay", "serve", "--storage", "postgres",
+			"--credential-file", "credentials.json", "--state-file", "state.json",
+			"--tls-cert", "cert.pem", "--tls-key", "key.pem",
+		}, &stdout, &stderr)
+		if code != 2 || !strings.Contains(stderr.String(), "only valid with --storage file") {
+			t.Fatalf("file flags with PostgreSQL: exit=%d stderr=%s", code, stderr.String())
+		}
+	})
+	t.Run("PhoneBox publisher is not silently available", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{
+			"relay", "serve", "--storage", "postgres",
+			"--tls-cert", "cert.pem", "--tls-key", "key.pem", "--phonebox-publish",
+		}, &stdout, &stderr)
+		if code != 2 || !strings.Contains(stderr.String(), "supported only with --storage file") {
+			t.Fatalf("PhoneBox publish with PostgreSQL: exit=%d stderr=%s", code, stderr.String())
+		}
+	})
+}
+
+func TestRelayServeRejectsUnknownStorageMode(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"relay", "serve", "--storage", "remote"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "--storage must be either file or postgres") {
+		t.Fatalf("unknown storage mode: exit=%d stderr=%s", code, stderr.String())
+	}
+}
+
+func TestRelayMigratePostgresRequiresSeparateMigrationDSN(t *testing.T) {
+	t.Setenv("SIGNAL_DATABASE_URL", "postgres://runtime:secret@localhost/signal?sslmode=disable")
+	t.Setenv("SIGNAL_MIGRATOR_DATABASE_URL", "")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"relay", "migrate-postgres"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "SIGNAL_MIGRATOR_DATABASE_URL") {
+		t.Fatalf("migration command without migration DSN: exit=%d stderr=%s", code, stderr.String())
+	}
+}
+
 func TestRelayServeCLIRequiresCredentialStateAndTLSFiles(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"relay", "serve"}, &stdout, &stderr); code != 2 {
