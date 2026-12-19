@@ -27,7 +27,7 @@ Signal does not replace PhoneBox's live readers, widgets, automation or controls
 
 ## PhoneBox-first target data flow
 
-The local resident companion and historical fleet widget in this diagram are planned work, not shipped features. Today, the Node reader, verified-TLS forwarding, PostgreSQL device history and one-shot local fleet-summary push exist; there is no per-host history bridge or PhoneBox historical chart yet.
+The local resident companion and historical fleet widget in this diagram are planned work, not shipped features. Each PhoneBox source host will run an Edge Companion to send its local PC observations; a selected PhoneBox display host will run a Display Bridge to query its authorized device/team history and push the bounded result locally. They may share one executable but use separate credentials. Today, the Node reader, verified-TLS forwarding, PostgreSQL device history and one-shot local fleet-summary push exist; there is no per-host history bridge or PhoneBox historical chart yet.
 
 ```text
 Each PhoneBox host
