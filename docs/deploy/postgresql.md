@@ -138,7 +138,8 @@ Authorization: Bearer <that-device's Node credential>
 - `metric` is an optional exact metric-name filter.
 - `nextCursor` is an opaque, stable keyset cursor ordered by `observed_at` and `history_id`. Pass it back with the same device and filters to retrieve the next page.
 - The route only returns the device bound to the presented Node credential. Tenant IDs are not accepted from the request. PostgreSQL enforces both tenant and device context with RLS, including a restrictive SELECT policy on history.
-- Observations include the original versioned observation envelope plus the Relay `receivedAt` timestamp. Unavailable/null samples and late observations are not dropped.
+- The endpoint rejects reads when tenant `history_enabled` is false and rejects a `from` timestamp older than `history_retention_days`. Ingest also stops appending batch/history rows while history is disabled, but continues updating latest state and replay position.
+- Observations include the original versioned observation envelope plus the Relay `receivedAt` timestamp. Unavailable/null samples and late observations are not dropped when history is enabled.
 - File-backed Relay mode does not have durable history and returns HTTP 501 for this route. The endpoint is currently for a Node/companion that holds that device's own credential; tenant-wide operator reporting requires a separate principal/team authorization surface and is not implied by this endpoint.
 
 This API is the read side needed by the optional PhoneBox history companion. PhoneBox itself remains outside the storage and credential boundary: the local companion will query Signal over verified TLS and push only a bounded, downsampled value to the local PhoneBox Agent.
