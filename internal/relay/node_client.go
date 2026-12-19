@@ -331,7 +331,14 @@ func (c *NodeRelayClient) postBatch(ctx context.Context, batch NodeBatch) (int, 
 		return response.StatusCode, nodeRelayAcknowledgement{}, retryAfter, nil
 	}
 
-	decoder := json.NewDecoder(io.LimitReader(response.Body, MaxNodeRelayResponseBytes+1))
+	responseBody, err := io.ReadAll(io.LimitReader(response.Body, MaxNodeRelayResponseBytes+1))
+	if err != nil {
+		return response.StatusCode, nodeRelayAcknowledgement{}, 0, fmt.Errorf("read Relay acknowledgement: %w", err)
+	}
+	if len(responseBody) > MaxNodeRelayResponseBytes {
+		return response.StatusCode, nodeRelayAcknowledgement{}, 0, errors.New("Relay acknowledgement exceeds the response size limit")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(responseBody))
 	decoder.DisallowUnknownFields()
 	var acknowledgement nodeRelayAcknowledgement
 	if err := decoder.Decode(&acknowledgement); err != nil {
