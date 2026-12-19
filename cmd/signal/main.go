@@ -59,6 +59,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		_, _ = fmt.Fprintf(stdout, "valid observation: %s (%s)\n", observation.ID, observation.Metric.Name)
 		return 0
+	case "import-soptraz-telemetry":
+		return runImportSOPTRAZTelemetry(args[1:], stdout, stderr)
 	case "import-pc-check":
 		if len(args) != 3 {
 			_, _ = fmt.Fprintln(stderr, "usage: signal import-pc-check <file|-> <device-id>")
@@ -626,6 +628,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal version")
 	_, _ = fmt.Fprintln(w, "  signal validate-observation <file|->")
 	_, _ = fmt.Fprintln(w, "  signal import-pc-check <file|-> <device-id>")
+	_, _ = fmt.Fprintln(w, "  signal import-soptraz-telemetry [--ndjson] <file|-> <device-id> <platform> <architecture>")
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
@@ -637,6 +640,8 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "optional --relay-url forwards each snapshot over verified HTTPS; no forwarding occurs by default.")
 	_, _ = fmt.Fprintln(w, "import-pc-check reads an explicitly supplied diagnostic report and emits only")
 	_, _ = fmt.Fprintln(w, "allow-listed, privacy-filtered observations.")
+	_, _ = fmt.Fprintln(w, "import-soptraz-telemetry validates soptraz.telemetry.v1 snapshots or bounded NDJSON.")
+	_, _ = fmt.Fprintln(w, "Device ID, platform and architecture are explicit arguments; input remains local.")
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
 	_, _ = fmt.Fprintln(w, "and publishes one bounded summary to the local PhoneBox Agent.")
 	_, _ = fmt.Fprintln(w, "relay credential manages local per-node credentials; enroll/rotate prints the token once.")
