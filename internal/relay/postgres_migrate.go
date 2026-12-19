@@ -36,6 +36,9 @@ var postgresMigrationFiles embed.FS
 // sslmode=verify-full; plaintext/insecure modes are only accepted for loopback
 // development and local integration tests.
 func OpenPostgresDatabase(ctx context.Context, databaseURL string) (*sql.DB, error) {
+	if ctx == nil {
+		return nil, errors.New("PostgreSQL connection context is required")
+	}
 	if strings.TrimSpace(databaseURL) == "" {
 		return nil, errors.New("PostgreSQL connection URL is required")
 	}
@@ -73,7 +76,11 @@ func validatePostgresConnectionURL(databaseURL string) error {
 	}
 	ip := net.ParseIP(host)
 	loopback := strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
-	if !loopback && parsed.Query().Get("sslmode") != "verify-full" {
+	sslModes := parsed.Query()["sslmode"]
+	if len(sslModes) > 1 {
+		return errors.New("PostgreSQL connection URL must not repeat sslmode")
+	}
+	if !loopback && (len(sslModes) != 1 || sslModes[0] != "verify-full") {
 		return errors.New("remote PostgreSQL connections require sslmode=verify-full")
 	}
 	return nil
@@ -147,18 +154,16 @@ func splitPostgresMigration(contents string) []string {
 	parts := strings.Split(contents, postgresMigrationMarker)
 	statements := make([]string, 0, len(parts))
 	for _, part := range parts {
-		statement := strings.TrimSpace(part)
-		if statement == "" || strings.HasPrefix(statement, "--") && !strings.Contains(statement, "\n") {
-			continue
-		}
-		if strings.HasPrefix(statement, "--") {
-			lines := strings.Split(statement, "\n")
-			firstSQL := 0
-			for firstSQL < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[firstSQL]), "--") {
-				firstSQL++
+		lines := strings.Split(part, "\n")
+		firstSQL := 0
+		for firstSQL < len(lines) {
+			line := strings.TrimSpace(lines[firstSQL])
+			if line != "" && !strings.HasPrefix(line, "--") {
+				break
 			}
-			statement = strings.TrimSpace(strings.Join(lines[firstSQL:], "\n"))
+			firstSQL++
 		}
+		statement := strings.TrimSpace(strings.Join(lines[firstSQL:], "\n"))
 		if statement != "" {
 			statements = append(statements, statement)
 		}
