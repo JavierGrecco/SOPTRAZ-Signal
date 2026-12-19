@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -215,7 +214,7 @@ func (s *FileOutbox) Enqueue(observations []model.Observation, now time.Time) (s
 	batch := OutboxBatch{
 		ID:           newOutboxBatchID(),
 		EnqueuedAt:   now.UTC(),
-		Observations: cloneObservations(observations),
+		Observations: cloneOutboxObservations(observations),
 	}
 	if batch.ID == "" {
 		return "", errors.New("generate Node outbox batch ID")
@@ -238,9 +237,6 @@ func (s *FileOutbox) Enqueue(observations []model.Observation, now time.Time) (s
 	}
 	next = append(next, batch)
 	if err := s.persist(next); err != nil {
-		if strings.Contains(err.Error(), "exceeds") {
-			return "", fmt.Errorf("%w: %v", ErrOutboxFull, err)
-		}
 		return "", fmt.Errorf("persist Node outbox batch: %w", err)
 	}
 	s.batches = next
@@ -302,7 +298,7 @@ func (s *FileOutbox) PendingCount() (int, error) {
 
 func (s *FileOutbox) persist(batches []OutboxBatch) error {
 	if len(batches) > MaxNodeOutboxBatches {
-		return fmt.Errorf("Node outbox exceeds %d batches", MaxNodeOutboxBatches)
+		return fmt.Errorf("%w: maximum %d batches", ErrOutboxFull, MaxNodeOutboxBatches)
 	}
 	payload, err := json.Marshal(nodeOutboxFile{
 		SchemaVersion: NodeOutboxSchemaV1,
@@ -313,7 +309,7 @@ func (s *FileOutbox) persist(batches []OutboxBatch) error {
 		return fmt.Errorf("encode Node outbox: %w", err)
 	}
 	if len(payload) > MaxNodeOutboxBytes {
-		return fmt.Errorf("Node outbox exceeds %d bytes", MaxNodeOutboxBytes)
+		return fmt.Errorf("%w: maximum %d bytes", ErrOutboxFull, MaxNodeOutboxBytes)
 	}
 	temp, err := os.CreateTemp(filepath.Dir(s.path), ".signal-node-outbox-*.tmp")
 	if err != nil {
@@ -534,8 +530,16 @@ func newOutboxBatchID() string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
+func cloneOutboxObservations(observations []model.Observation) []model.Observation {
+	result := make([]model.Observation, len(observations))
+	for index, observation := range observations {
+		result[index] = cloneObservation(observation)
+	}
+	return result
+}
+
 func cloneOutboxBatch(batch OutboxBatch) OutboxBatch {
-	batch.Observations = cloneObservations(batch.Observations)
+	batch.Observations = cloneOutboxObservations(batch.Observations)
 	return batch
 }
 
@@ -548,6 +552,3 @@ func (s *DurableOutboxSender) Close() error {
 	return s.Outbox.Close()
 }
 
-// Ensure deterministic imports remain stable if future queue operations sort
-// metadata for diagnostics; queued delivery order is never sorted.
-var _ = sort.Slice
