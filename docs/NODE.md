@@ -63,7 +63,7 @@ For Relay-side certificate provisioning, remote listener setup, per-Node enrollm
 
 ## SOPTRAZ Field telemetry v1
 
-This path consumes the separate, low-impact `soptraz.telemetry.v1` export. It is not the `pc-check --json` diagnostic and does not launch SOPTRAZ. The exporter command is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151); the Signal importer is proposed in [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19). Both are still open and unmerged, so these commands are available only in builds from their respective development branches, not in a released stable binary.
+This path consumes the separate, low-impact `soptraz.telemetry.v1` export. It is not the `pc-check --json` diagnostic and does not launch SOPTRAZ. The exporter command was integrated by [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), and the Signal importer/stream adapter by [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19). Both are merged into their respective `main` branches, so build from `main` to use them. Packaged stable releases have not yet been published.
 
 Create one snapshot on the computer being measured:
 
@@ -127,7 +127,7 @@ Stdout is newline-delimited JSON. Each line is one complete JSON array of the cu
 
 Each successful poll replaces the latest value for the corresponding device, product, adapter and metric key. The store validates a batch before applying any part of it, rejects older samples, returns deterministic sorted snapshots and is capped at 256 observations.
 
-The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current development branch includes the one-shot single-host fleet summary, local PhoneBox push, opt-in HTTPS Relay sender, TLS ingest and credential-backed fleet projection. The fleet projection is implemented, but deployment from physical Nodes across real DNS/network/firewall paths, multi-instance storage and live end-to-end certification remain pending.
+The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current `main` branch includes the one-shot single-host fleet summary, local PhoneBox push, opt-in HTTPS Relay sender, TLS ingest and credential-backed fleet projection. The fleet projection is implemented, but deployment from physical Nodes across real DNS/network/firewall paths, multi-instance storage and live end-to-end certification remain pending.
 
 ## Data and safety boundaries
 
