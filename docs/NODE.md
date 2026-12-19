@@ -104,10 +104,11 @@ soptraz telemetry watch --interval 10s --format ndjson |
     --relay-url https://relay.example.internal:8443 \
     --relay-token-file ./workstation-01.credential.json \
     --relay-ca-bundle ./relay-ca.pem \
+    --relay-outbox-file ./state/workstation-01.outbox.json \
     workstation-01 linux amd64
 ```
 
-This runs both processes on the measured computer; Signal does not spawn SOPTRAZ. The streaming command validates and emits each complete source snapshot locally, then sends that snapshot as its own Relay batch with an increasing sequence in one Node session. The same per-device token, verified TLS and 5-minute/30-second freshness limits apply. It paces forwarding to at most one batch per second, comfortably below the Relay's default rate limit. Stop the pipeline with Ctrl+C. A transport failure after bounded retries stops the stream; there is no persistent offline queue or replay after restart. Relay retains only each metric's latest value, not a time-series history.
+This runs both processes on the measured computer; Signal does not spawn SOPTRAZ. The streaming command validates and emits each complete source snapshot locally, then sends that snapshot as its own Relay batch with an increasing sequence in one Node session. The same per-device token, verified TLS and 5-minute/30-second freshness limits apply. It paces forwarding to at most one batch per second, comfortably below the Relay's default rate limit. Stop the pipeline with Ctrl+C. A transport failure after bounded retries stops the stream when no outbox is configured. Add `--relay-outbox-file ./state/workstation-01.outbox.json` to persist each validated snapshot locally and continue reading the stream while Relay is unavailable. The stream keeps source timestamps; Relay can later reject observations that no longer satisfy its freshness policy, so operators should monitor queue depth and avoid treating old replayed metrics as current. Relay retains only each metric's latest value, not a time-series history.
 
 ## One-shot local fleet publish
 
@@ -119,7 +120,7 @@ Use `--pc-check-report -` to read the explicitly supplied report from stdin. Opt
 
 The match is an operator-supplied identity label plus platform/architecture consistency; it is not cryptographic proof of physical device identity. The report remains a one-shot snapshot with its own observation timestamp. The generated finding is only `diagnostic-context`, `single-source`, unknown severity and not-rated confidence. It does not compare PhoneBox and SOPTRAZ memory readings, claim corroboration or infer a cause. No SOPTRAZ diagnostic is launched by Signal.
 
-The Node can now optionally forward snapshots to the TLS Relay. The local TLS ingress, credential lifecycle and fleet online/stale/offline/unknown projection are implemented and exercised by integration tests, but the credential and Relay state stores remain single-process files. There is no persistent offline queue, retry across process restarts, central enrollment API or live multi-machine certification. The Relay is limited to controlled pilot validation until a reviewed transactional backend and security review are complete. The PhoneBox 0.11.7 live compatibility test remains a separate release gate.
+The Node can optionally forward snapshots to the TLS Relay and, on the durable-outbox work branch, retain them locally across normal process restarts. The local TLS ingress, credential lifecycle and fleet online/stale/offline/unknown projection are implemented and exercised by integration tests, but the credential and Relay state stores remain single-process files. There is no central enrollment API, tenant/organization authorization boundary, transactional multi-instance Relay backend or live multi-machine certification. The Relay remains limited to controlled pilot validation until those boundaries receive independent review and physical deployment tests. The PhoneBox 0.11.7 live compatibility test remains a separate release gate.
 
 ## Output contract
 
