@@ -676,3 +676,15 @@ func TestWatchPhoneBoxRequiresRelayCredentialsOnlyWhenForwardingEnabled(t *testi
 		t.Fatalf("token file without Relay URL exit=%d stderr=%s", code, stderr.String())
 	}
 }
+
+
+func TestRelayUnknownCommandUsageIncludesRetention(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"relay", "unknown"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("unknown Relay command exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "signal relay <admin|credential|serve|migrate-postgres|retention>") {
+		t.Fatalf("unknown Relay command usage omits retention: %s", stderr.String())
+	}
+}
