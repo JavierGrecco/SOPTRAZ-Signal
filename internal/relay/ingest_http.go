@@ -123,8 +123,17 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeIngestError(w, http.StatusUpgradeRequired, "TLS is required")
 		return
 	}
+	if r.Method == http.MethodGet {
+		pathDeviceID, ok := nodeHistoryDeviceIDFromPath(r.URL.Path)
+		if !ok {
+			writeIngestError(w, http.StatusNotFound, "route not found")
+			return
+		}
+		h.serveNodeHistory(w, r, pathDeviceID)
+		return
+	}
 	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
+		w.Header().Set("Allow", "GET, POST")
 		writeIngestError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
@@ -240,6 +249,79 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Sequence: batch.Sequence,
 		LastSeen: now,
 	})
+}
+
+
+func (h *nodeIngestHandler) serveNodeHistory(w http.ResponseWriter, r *http.Request, pathDeviceID string) {
+	querier, ok := h.state.(NodeHistoryQuerier)
+	if !ok {
+		writeIngestError(w, http.StatusNotImplemented, "Node history is not available with this Relay storage backend")
+		return
+	}
+	query, err := parseNodeHistoryQuery(r.URL.Query(), pathDeviceID)
+	if err != nil {
+		writeIngestError(w, http.StatusBadRequest, "invalid Node history query")
+		return
+	}
+	token, ok := bearerToken(r.Header)
+	if !ok {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="signal-relay"`)
+		writeIngestError(w, http.StatusUnauthorized, "invalid Node credential")
+		return
+	}
+
+	select {
+	case h.semaphore <- struct{}{}:
+		defer func() { <-h.semaphore }()
+	default:
+		writeIngestError(w, http.StatusServiceUnavailable, "Relay is busy")
+		return
+	}
+
+	var authenticatedDeviceID string
+	if verifier, ok := h.verifier.(ContextNodeCredentialVerifier); ok {
+		authenticatedDeviceID, err = verifier.AuthenticateContext(r.Context(), token)
+	} else {
+		authenticatedDeviceID, err = h.verifier.Authenticate(token)
+	}
+	if err != nil {
+		if errors.Is(err, ErrCredentialStoreUnavailable) {
+			writeIngestError(w, http.StatusServiceUnavailable, "Relay credential service is unavailable")
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer realm="signal-relay"`)
+		writeIngestError(w, http.StatusUnauthorized, "invalid Node credential")
+		return
+	}
+	if authenticatedDeviceID != pathDeviceID {
+		writeIngestError(w, http.StatusForbidden, "credential is not authorized for this device")
+		return
+	}
+	now := h.clock().UTC()
+	if !h.allowRequest(authenticatedDeviceID, now) {
+		w.Header().Set("Retry-After", "1")
+		writeIngestError(w, http.StatusTooManyRequests, "Node request rate limit exceeded")
+		return
+	}
+
+	page, err := querier.QueryNodeHistoryContext(r.Context(), token, authenticatedDeviceID, query)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidNodeCredential):
+			w.Header().Set("WWW-Authenticate", `Bearer realm="signal-relay"`)
+			writeIngestError(w, http.StatusUnauthorized, "invalid Node credential")
+		case errors.Is(err, ErrNodeIdentityMismatch):
+			writeIngestError(w, http.StatusForbidden, "credential is not authorized for this device")
+		case errors.Is(err, ErrInvalidNodeHistoryQuery):
+			writeIngestError(w, http.StatusBadRequest, "invalid Node history query")
+		case errors.Is(err, ErrCredentialStoreUnavailable), errors.Is(err, ErrRelayStatePersistence):
+			writeIngestError(w, http.StatusServiceUnavailable, "Relay history service is unavailable")
+		default:
+			writeIngestError(w, http.StatusServiceUnavailable, "Relay history service is unavailable")
+		}
+		return
+	}
+	writeIngestJSON(w, http.StatusOK, page)
 }
 
 func nodeDeviceIDFromPath(path string) (string, bool) {
