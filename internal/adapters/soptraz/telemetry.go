@@ -23,6 +23,7 @@ const (
 	MaxTelemetryNDJSONBytes   = 2 * 1024 * 1024
 	MaxTelemetryNDJSONRecords = 256
 	TelemetryAdapterVersion   = "0.1.0"
+	TelemetryV1MetricCount    = 11
 )
 
 type telemetrySnapshot struct {
@@ -81,7 +82,10 @@ func ImportTelemetrySnapshot(r io.Reader, deviceID, platform, architecture strin
 	if err != nil {
 		return nil, err
 	}
+	return telemetrySnapshotObservations(snapshot, asset)
+}
 
+func telemetrySnapshotObservations(snapshot telemetrySnapshot, asset model.AssetRef) ([]model.Observation, error) {
 	collectedAt := time.Now().UTC()
 	coverage := telemetryCoverage(snapshot.CollectionStatus)
 	observations := make([]model.Observation, 0, len(snapshot.Metrics))
@@ -125,13 +129,30 @@ func ImportTelemetrySnapshot(r io.Reader, deviceID, platform, architecture strin
 }
 
 // ImportTelemetryNDJSON converts a bounded stream of one-line telemetry v1
-// snapshots. Each line is validated independently and retains its own sample
-// timestamps. Blank lines, oversized records and excessive streams are rejected.
+// snapshots into one flat observation slice. Each line remains validated
+// independently and keeps its own per-metric sampling timestamps.
 func ImportTelemetryNDJSON(r io.Reader, deviceID, platform, architecture string) ([]model.Observation, error) {
+	batches, err := ImportTelemetryNDJSONBatches(r, deviceID, platform, architecture)
+	if err != nil {
+		return nil, err
+	}
+	observations := make([]model.Observation, 0, len(batches)*TelemetryV1MetricCount)
+	for _, batch := range batches {
+		observations = append(observations, batch...)
+	}
+	return observations, nil
+}
+
+// ImportTelemetryNDJSONBatches validates an entire bounded NDJSON stream and
+// returns one independent observation batch per source snapshot. Generated
+// timestamps must be monotonic so callers can safely identify the final
+// (latest) snapshot for the Relay's latest-state model.
+func ImportTelemetryNDJSONBatches(r io.Reader, deviceID, platform, architecture string) ([][]model.Observation, error) {
 	if r == nil {
 		return nil, errors.New("telemetry NDJSON input is required")
 	}
-	if _, err := telemetryAsset(deviceID, platform, architecture); err != nil {
+	asset, err := telemetryAsset(deviceID, platform, architecture)
+	if err != nil {
 		return nil, err
 	}
 
@@ -139,8 +160,9 @@ func ImportTelemetryNDJSON(r io.Reader, deviceID, platform, architecture string)
 	scanner := bufio.NewScanner(limited)
 	scanner.Buffer(make([]byte, 4096), MaxTelemetrySnapshotBytes)
 
-	observations := make([]model.Observation, 0)
+	batches := make([][]model.Observation, 0)
 	recordCount := 0
+	var previousGeneratedAt time.Time
 	for scanner.Scan() {
 		recordCount++
 		if recordCount > MaxTelemetryNDJSONRecords {
@@ -150,11 +172,20 @@ func ImportTelemetryNDJSON(r io.Reader, deviceID, platform, architecture string)
 		if len(line) == 0 {
 			return nil, fmt.Errorf("telemetry NDJSON record %d is blank", recordCount)
 		}
-		record, err := ImportTelemetrySnapshot(bytes.NewReader(line), deviceID, platform, architecture)
+		snapshot, err := decodeTelemetrySnapshot(bytes.NewReader(line))
 		if err != nil {
 			return nil, fmt.Errorf("telemetry NDJSON record %d: %w", recordCount, err)
 		}
-		observations = append(observations, record...)
+		if !previousGeneratedAt.IsZero() && snapshot.GeneratedAt.Before(previousGeneratedAt) {
+			return nil, fmt.Errorf("telemetry NDJSON record %d generated_at regresses behind the preceding snapshot", recordCount)
+		}
+		previousGeneratedAt = snapshot.GeneratedAt
+
+		batch, err := telemetrySnapshotObservations(snapshot, asset)
+		if err != nil {
+			return nil, fmt.Errorf("telemetry NDJSON record %d: %w", recordCount, err)
+		}
+		batches = append(batches, batch)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("read telemetry NDJSON: %w", err)
@@ -165,7 +196,7 @@ func ImportTelemetryNDJSON(r io.Reader, deviceID, platform, architecture string)
 	if recordCount == 0 {
 		return nil, errors.New("telemetry NDJSON contains no records")
 	}
-	return observations, nil
+	return batches, nil
 }
 
 func decodeTelemetrySnapshot(r io.Reader) (telemetrySnapshot, error) {
