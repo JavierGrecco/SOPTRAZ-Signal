@@ -387,6 +387,7 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	relayURL := flags.String("relay-url", "", "optional HTTPS Relay origin; remote forwarding is disabled when empty")
 	relayTokenFile := flags.String("relay-token-file", "", "private raw token or credential-enrollment JSON file")
 	relayCABundle := flags.String("relay-ca-bundle", "", "optional PEM CA bundle for a private Relay certificate authority")
+	relayOutboxFile := flags.String("relay-outbox-file", "", "optional private file for durable latest-snapshot delivery")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -404,8 +405,8 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if strings.TrimSpace(*relayURL) == "" {
-		if strings.TrimSpace(*relayTokenFile) != "" || strings.TrimSpace(*relayCABundle) != "" {
-			_, _ = fmt.Fprintln(stderr, "--relay-token-file and --relay-ca-bundle require --relay-url")
+		if strings.TrimSpace(*relayTokenFile) != "" || strings.TrimSpace(*relayCABundle) != "" || strings.TrimSpace(*relayOutboxFile) != "" {
+			_, _ = fmt.Fprintln(stderr, "--relay-token-file, --relay-ca-bundle and --relay-outbox-file require --relay-url")
 			return 2
 		}
 	} else if strings.TrimSpace(*relayTokenFile) == "" {
@@ -448,6 +449,16 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 		}
 		defer relayClient.CloseIdleConnections()
 		frameSender = relayClient
+		if strings.TrimSpace(*relayOutboxFile) != "" {
+			relayOutbox, err := relay.OpenFileNodeOutbox(*relayOutboxFile, strings.TrimSpace(*deviceID))
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "open durable Node outbox: %v\n", err)
+				return 2
+			}
+			defer func() { _ = relayOutbox.Close() }()
+			frameSender = relay.NewDurableNodeRelaySender(relayClient, relayOutbox)
+			_, _ = fmt.Fprintf(stderr, "durable latest-snapshot outbox enabled: %s\n", *relayOutboxFile)
+		}
 	}
 
 	ctx, stop := signals.NotifyContext(context.Background(), relayShutdownSignals()...)
