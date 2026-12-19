@@ -125,13 +125,13 @@ func TestWatchPhoneBoxRejectsIntervalsBelowMinimum(t *testing.T) {
 	}
 }
 
-func TestPublishFleetRequiresDeviceAndReport(t *testing.T) {
+func TestPublishFleetRequiresDevice(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"publish-fleet", "--device-id", "device-01"}, &stdout, &stderr); code != 2 {
+	if code := run([]string{"publish-fleet"}, &stdout, &stderr); code != 2 {
 		t.Fatalf("run() = %d, want 2; stderr = %s", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "requires --pc-check-report") {
-		t.Fatalf("expected explicit report requirement, got %s", stderr.String())
+	if !strings.Contains(stderr.String(), "requires --device-id") {
+		t.Fatalf("expected device requirement, got %s", stderr.String())
 	}
 }
 
@@ -254,6 +254,86 @@ func TestPublishFleetCommandCollectsImportsAndPublishes(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "published single-host fleet summary") {
 		t.Fatalf("unexpected success output: %s", stdout.String())
+	}
+}
+
+func TestPublishFleetCommandPublishesPhoneBoxOnlyWithoutSOPTRAZ(t *testing.T) {
+	var published model.FleetSummary
+	var pushRequests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/info":
+			_, _ = w.Write([]byte(`{"version":"0.11.8"}`))
+		case "/api/state":
+			_, _ = w.Write([]byte(`{"ts":1797591600000,"pc":{"seq":2,"runId":"phonebox-run-0118","cpu":31.5,"cpuTemp":null,"ramUsedGb":7.2,"ramTotalGb":16,"netDownBps":1200,"netUpBps":250,"uptimeSec":7200,"battery":{"percent":80,"charging":false}}}`))
+		case "/api/push/soptraz.signal.fleet":
+			if r.Method != http.MethodPost {
+				t.Errorf("push method = %s, want POST", r.Method)
+			}
+			if got := r.URL.Query().Get("ttl"); got != "90" {
+				t.Errorf("push ttl = %q, want 90", got)
+			}
+			if got := r.Header.Get("Authorization"); got != "" {
+				t.Errorf("unexpected Authorization header: %q", got)
+			}
+			if err := json.NewDecoder(r.Body).Decode(&published); err != nil {
+				t.Errorf("decode published summary: %v", err)
+			}
+			if err := published.Validate(); err != nil {
+				t.Errorf("PhoneBox-only summary invalid: %v", err)
+			}
+			pushRequests++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true,"key":"soptraz.signal.fleet","version":1}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, portText, err := net.SplitHostPort(parsed.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "127.0.0.1" {
+		t.Fatalf("test server host = %q, want 127.0.0.1", host)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"publish-fleet", "--device-id", "macbook-local",
+		"--platform", "macos", "--architecture", "arm64",
+		"--port", strconv.Itoa(port),
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("run() = %d, stderr = %s", code, stderr.String())
+	}
+	if pushRequests != 1 {
+		t.Fatalf("push requests = %d, want 1", pushRequests)
+	}
+	if len(published.Nodes) != 1 {
+		t.Fatalf("published nodes = %d, want 1", len(published.Nodes))
+	}
+	node := published.Nodes[0]
+	if node.DeviceID != "macbook-local" || node.Platform != "macos" || node.Status != model.FleetNodeOnline {
+		t.Fatalf("unexpected published node: %+v", node)
+	}
+	if len(node.Metrics) != 7 {
+		t.Fatalf("published metrics = %d, want seven PhoneBox metrics", len(node.Metrics))
+	}
+	if len(node.Findings) != 0 {
+		t.Fatalf("PhoneBox-only summary must not invent diagnostic findings: %+v", node.Findings)
+	}
+	if !strings.Contains(stdout.String(), "findings=0") {
+		t.Fatalf("success output should state zero findings: %s", stdout.String())
 	}
 }
 
