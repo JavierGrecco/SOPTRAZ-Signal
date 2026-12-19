@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/adapters/soptraz"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/relay"
 )
@@ -190,7 +192,9 @@ func TestImportSOPTRAZTelemetryCanExplicitlyForwardSnapshotOverVerifiedHTTPS(t *
 	server, capture, caPath := newTelemetryRelayTestServer(t, token)
 
 	snapshotPath := filepath.Join(t.TempDir(), "telemetry.json")
-	if err := os.WriteFile(snapshotPath, []byte(cliTelemetrySnapshot), 0o600); err != nil {
+	observedAt := time.Now().UTC().Add(-10 * time.Second).Truncate(time.Second).Format(time.RFC3339)
+	snapshot := strings.ReplaceAll(cliTelemetrySnapshot, "2026-12-19T12:00:00Z", observedAt)
+	if err := os.WriteFile(snapshotPath, []byte(snapshot), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
