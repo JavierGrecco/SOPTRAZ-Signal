@@ -13,12 +13,12 @@ import (
 )
 
 const (
-	DefaultRelayMaxConcurrent       = 32
-	MaxRelayConcurrentRequests      = 256
-	DefaultRelayRequestsPerMinute   = 120.0
-	MaxRelayRequestsPerMinute       = 60000.0
-	DefaultRelayRequestBurst        = 20
-	MaxRelayRequestBurst            = 1000
+	DefaultRelayMaxConcurrent     = 32
+	MaxRelayConcurrentRequests    = 256
+	DefaultRelayRequestsPerMinute = 120.0
+	MaxRelayRequestsPerMinute     = 60000.0
+	DefaultRelayRequestBurst      = 20
+	MaxRelayRequestBurst          = 1000
 )
 type NodeBatchAcceptor interface {
 	Accept(NodeBatch, time.Time) error
@@ -55,10 +55,10 @@ type ingestError struct {
 }
 
 type ingestAcknowledgement struct {
-	OK        bool      `json:"ok"`
-	DeviceID  string    `json:"deviceId"`
-	Sequence  uint64    `json:"sequence"`
-	LastSeen  time.Time `json:"lastSeen"`
+	OK       bool      `json:"ok"`
+	DeviceID string    `json:"deviceId"`
+	Sequence uint64    `json:"sequence"`
+	LastSeen time.Time `json:"lastSeen"`
 }
 
 // NewNodeIngestHandler creates a TLS-only bounded Node ingestion handler.
