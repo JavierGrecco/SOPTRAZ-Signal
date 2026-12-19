@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -62,6 +63,29 @@ func TestValidatePostgresConnectionURL(t *testing.T) {
 				t.Fatalf("validatePostgresConnectionURL() error = %v, wantErr %v", err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestPostgresAuthenticateReportsUnavailableDatabase(t *testing.T) {
+	db, err := sql.Open("pgx", "postgres://localhost:5432/signal")
+	if err != nil {
+		t.Fatalf("open closed-database test pool: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close test pool: %v", err)
+	}
+	store, err := NewPostgresRelayStore(db)
+	if err != nil {
+		t.Fatalf("construct PostgreSQL store: %v", err)
+	}
+	if _, err := store.AuthenticateContext(context.Background(), postgresTestCredential(t)); !errors.Is(err, ErrCredentialStoreUnavailable) {
+		t.Fatalf("database outage error = %v, want ErrCredentialStoreUnavailable", err)
+	}
+	if _, err := store.AuthenticateContext(context.Background(), "not-a-valid-token"); !errors.Is(err, ErrInvalidNodeCredential) {
+		t.Fatalf("invalid token error = %v, want ErrInvalidNodeCredential", err)
+	}
+	if err := store.Accept(NodeBatch{}, time.Now()); !errors.Is(err, ErrPostgresAuthenticatedAcceptRequired) {
+		t.Fatalf("unauthenticated Accept error = %v, want ErrPostgresAuthenticatedAcceptRequired", err)
 	}
 }
 
