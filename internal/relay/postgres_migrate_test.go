@@ -168,29 +168,44 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	if visible != 0 {
 		t.Fatalf("missing tenant context exposed %d tenants, want 0", visible)
 	}
-	if _, err := connection.ExecContext(ctx, "SELECT set_config('signal.tenant_id', $1, false)", tenantA); err != nil {
-		t.Fatalf("set tenant A context: %v", err)
-	}
-	if err := connection.QueryRowContext(ctx, "SELECT count(*) FROM signal.tenants").Scan(&visible); err != nil {
-		t.Fatalf("query tenant A: %v", err)
-	}
-	if visible != 1 {
-		t.Fatalf("tenant A context exposed %d tenants, want 1", visible)
-	}
-	if err := connection.QueryRowContext(ctx, "SELECT count(*) FROM signal.devices").Scan(&visible); err != nil {
-		t.Fatalf("query tenant A devices: %v", err)
-	}
-	if visible != 1 {
-		t.Fatalf("tenant A context exposed %d devices, want 1", visible)
-	}
-	if _, err := connection.ExecContext(ctx, "SELECT set_config('signal.tenant_id', $1, false)", tenantB); err != nil {
-		t.Fatalf("switch to tenant B context: %v", err)
-	}
-	if err := connection.QueryRowContext(ctx, "SELECT count(*) FROM signal.tenants").Scan(&visible); err != nil {
-		t.Fatalf("query tenant B: %v", err)
-	}
-	if visible != 1 {
-		t.Fatalf("tenant B context exposed %d tenants, want 1", visible)
+	for _, tenant := range []struct {
+		name string
+		id   string
+	}{
+		{name: "tenant A", id: tenantA},
+		{name: "tenant B", id: tenantB},
+	} {
+		t.Run(tenant.name, func(t *testing.T) {
+			tx, err := connection.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatalf("begin tenant transaction: %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx, "SELECT set_config('signal.tenant_id', $1, true)", tenant.id); err != nil {
+				t.Fatalf("set transaction-local tenant context: %v", err)
+			}
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM signal.tenants").Scan(&visible); err != nil {
+				t.Fatalf("query tenant scope: %v", err)
+			}
+			if visible != 1 {
+				t.Fatalf("tenant context exposed %d tenants, want 1", visible)
+			}
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM signal.devices").Scan(&visible); err != nil {
+				t.Fatalf("query tenant devices: %v", err)
+			}
+			if visible != 1 {
+				t.Fatalf("tenant context exposed %d devices, want 1", visible)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatalf("commit tenant-scoped transaction: %v", err)
+			}
+		})
+		if err := connection.QueryRowContext(ctx, "SELECT count(*) FROM signal.tenants").Scan(&visible); err != nil {
+			t.Fatalf("query without context after %s: %v", tenant.name, err)
+		}
+		if visible != 0 {
+			t.Fatalf("tenant context leaked after %s; visible tenants=%d", tenant.name, visible)
+		}
 	}
 }
 
