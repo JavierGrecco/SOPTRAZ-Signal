@@ -36,15 +36,16 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Define and strictly validate `signal.node-batch.v1`: bounded body and observation count, per-device identity binding, unique observation IDs and timestamp sanity.
 - [x] Add freshness checks and a bounded in-memory replay-ordering primitive for tests.
 - [x] Add a bounded single-process file-backed replay checkpoint with an exclusive lock, synced snapshots and restart-recovery tests. This is not multi-instance/database-grade production replay protection.
-- [x] Implement a local per-node credential registry with 256-bit one-time tokens, stored SHA-256 verifiers, rotation, revocation and constant-time verification; no HTTP/admin interface is wired yet.
+- [x] Implement a local per-node credential registry with 256-bit one-time tokens, stored SHA-256 verifiers, rotation, revocation and constant-time verification; administration remains local CLI only.
 - [x] Implement HTTP identity binding that matches the verified credential to both the URL path and batch envelope.
 - [x] Implement TLS Relay ingress and HTTP middleware that invokes the authorization check before replay/fleet mutation.
 - [ ] Add a remote/central administrative enrollment workflow; current credential lifecycle commands are local-only.
 - [x] Add a combined single-process state snapshot that atomically persists replay position and latest observations together; tests cover restart recovery and replay rejection.
-- [ ] Wire the combined state store into authenticated TLS ingress and use reviewed transactional storage for production/multi-instance deployments.
+- [x] Wire the combined local state store into authenticated TLS ingress.
+- [ ] Replace the single-process file store with reviewed transactional storage for production/multi-instance deployments.
 - [x] Add per-node schema, size, rate, freshness, sequence and replay enforcement with bounded concurrency and payload handling.
 - [x] Add an opt-in Node HTTPS sender with certificate verification, bearer credentials, session/sequence tracking, strict ACK validation and bounded transient retries. No persistent offline queue is implemented.
-- [ ] Add certificate provisioning/trust rotation and live multi-node end-to-end validation.
+- [ ] Add certificate provisioning/trust rotation runbooks and live multi-node end-to-end validation.
 - [ ] Track last-seen and stale/offline states without converting missing data to zero.
 - [ ] Aggregate several devices and expose a fleet summary.
 - [ ] Keep PhoneBox output on loopback at the Relay host.
