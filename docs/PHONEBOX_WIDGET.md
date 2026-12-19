@@ -13,7 +13,7 @@ PhoneBox plugin frames are sandboxed and receive only the pushed keys and state 
 3. Review its author, version, licence notice and the single push key it reads.
 4. Enable the plugin and add **Plugins → SOPTRAZ Signal → Fleet summary** to a page.
 
-The widget is optional. The Signal collectors and CLI work without it.
+This widget is the primary planned user experience for Signal, but installation remains opt-in. Signal's history service and CLI must continue to work without PhoneBox.
 
 ## Publish
 
@@ -35,12 +35,17 @@ A published value expires after 90 seconds unless Signal refreshes it. There is 
 
 ## Compatibility and release gate
 
-The manifest requires PhoneBox 0.11.7 or later, but current compatibility is still source-inspected, not live-certified. Before marking this integration release-ready, verify:
+The manifest currently declares `minPhoneBox: 0.11.7`; this declaration is not a compatibility certification. The Signal local reader's explicit allow-list contains 0.11.7 only, and that version remains source-inspected rather than live-certified. PhoneBox 0.11.8 was released on 2026-12-19 but has not yet been tested by Signal; it is intentionally rejected until real fixtures and live tests pass.
 
-- folder install and review dialog on PhoneBox Agent 0.11.7;
+PhoneBox 0.11.8 adds a Windows/Linux local-peer check that refuses connections from another OS account. The future local Signal companion must run under the same account as PhoneBox Agent for both reading and pushing. A Relay service running as a separate account must not connect directly to the local Agent. Do not disable or circumvent this protection.
+
+Before marking this integration release-ready, verify:
+
+- folder install and review dialog on a real PhoneBox Agent 0.11.7 installation;
 - enable, add widget, receive push, render initial snapshot and render update;
 - plugin off/removed/expired push placeholders and TTL behavior;
 - Android 10+ with a recoverable renderer and desktop/browser panel;
+- repeat the complete flow on every Agent version explicitly supported by Signal, including 0.11.8 only after its real local-peer behaviour is validated;
 - verify that iOS, older Android and Android 10 single-process mode keep plugins disabled as the upstream runtime specifies;
 - uninstallation and sanitized live fixtures.
 
