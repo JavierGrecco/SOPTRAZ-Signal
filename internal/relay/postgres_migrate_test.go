@@ -94,7 +94,26 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		t.Fatalf("schema version = %d, want %d", version, PostgresSchemaVersion)
 	}
 
-	for _, table := range []string{"tenants", "devices", "node_ingest_batches", "node_observation_history", "node_latest_observations"} {
+	// Simulate an installation already running schema v1: the new credential
+	// lookup rule must arrive as migration 0002, not by mutating migration 0001.
+	if _, err := db.ExecContext(ctx, "DROP POLICY credential_hash_lookup ON signal.node_credentials"); err != nil {
+		t.Fatalf("remove v2 credential policy for upgrade test: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM signal.schema_migrations WHERE version = 2"); err != nil {
+		t.Fatalf("rewind migration ledger to v1: %v", err)
+	}
+	if err := ApplyPostgresMigrations(ctx, db); err != nil {
+		t.Fatalf("upgrade existing PostgreSQL v1 schema to latest: %v", err)
+	}
+	var policyCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM pg_policies WHERE schemaname = 'signal' AND tablename = 'node_credentials' AND policyname = 'credential_hash_lookup'").Scan(&policyCount); err != nil {
+		t.Fatalf("verify incremental credential policy: %v", err)
+	}
+	if policyCount != 1 {
+		t.Fatalf("credential hash policy count = %d, want 1 after v1 to v2 upgrade", policyCount)
+	}
+
+	for _, table := range []string{"tenants", "teams", "tenant_data_policies", "devices", "node_credentials", "node_replay_state", "node_ingest_batches", "node_observation_history", "node_latest_observations", "principals", "role_assignments", "audit_events"} {
 		var enabled, forced bool
 		query := `
 			SELECT c.relrowsecurity, c.relforcerowsecurity
