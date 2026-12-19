@@ -223,10 +223,10 @@ func runRelayAdmin(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		response := struct {
-			TenantID        string `json:"tenantId"`
-			Slug            string `json:"slug"`
-			DisplayName     string `json:"displayName"`
-			RetentionDays   int    `json:"historyRetentionDays"`
+			TenantID      string `json:"tenantId"`
+			Slug          string `json:"slug"`
+			DisplayName   string `json:"displayName"`
+			RetentionDays int    `json:"historyRetentionDays"`
 		}{TenantID: id, Slug: strings.TrimSpace(*slug), DisplayName: strings.TrimSpace(*displayName), RetentionDays: *retentionDays}
 		if err := encoder.Encode(response); err != nil {
 			_, _ = fmt.Fprintf(stderr, "write tenant creation response: %v\n", err)
