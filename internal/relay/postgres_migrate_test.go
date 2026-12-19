@@ -532,6 +532,44 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("Node history read enforces tenant enabled and retention policy", func(t *testing.T) {
+		store, err := NewPostgresRelayStore(db)
+		if err != nil {
+			t.Fatalf("create PostgreSQL history store: %v", err)
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		query := NodeHistoryQuery{From: now.Add(-5 * time.Second), To: now.Add(5 * time.Second), Limit: 10}
+		page, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", query)
+		if err != nil {
+			t.Fatalf("query tenant-enabled device history: %v", err)
+		}
+		if len(page.Observations) != 2 {
+			t.Fatalf("history observations=%d, want 2", len(page.Observations))
+		}
+
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = FALSE WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("disable tenant history policy for test: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = db.ExecContext(context.Background(), "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 90 WHERE tenant_id = $1::uuid", tenantA)
+		})
+		if _, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", query); !errors.Is(err, ErrNodeHistoryDisabled) {
+			t.Fatalf("disabled history query error=%v, want ErrNodeHistoryDisabled", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 1 WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("set one-day tenant history retention: %v", err)
+		}
+		outsideRetention := NodeHistoryQuery{
+			From: now.Add(-48 * time.Hour), To: now.Add(-47 * time.Hour), Limit: 10,
+		}
+		if _, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", outsideRetention); !errors.Is(err, ErrNodeHistoryOutsideRetention) {
+			t.Fatalf("outside-retention query error=%v, want ErrNodeHistoryOutsideRetention", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 90 WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("restore tenant history policy: %v", err)
+		}
+	})
+
 	t.Run("least-privilege admin role provisions and rotates credentials", func(t *testing.T) {
 		adminRole := "signal_admin_test_" + uniqueSuffix(t)
 		quotedAdminRole := `"` + adminRole + `"`
