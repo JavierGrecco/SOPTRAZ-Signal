@@ -2,8 +2,9 @@ package relay
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
-	"fmt"
+	"encoding/hex"
 	"os"
 	"strings"
 	"testing"
@@ -46,6 +47,7 @@ func TestValidatePostgresConnectionURL(t *testing.T) {
 		{name: "remote verified TLS", dsn: "postgres://signal:secret@db.example.test:5432/signal?sslmode=verify-full"},
 		{name: "remote without TLS mode", dsn: "postgres://signal:secret@db.example.test:5432/signal", wantErr: true},
 		{name: "remote permissive TLS", dsn: "postgres://signal:secret@db.example.test:5432/signal?sslmode=require", wantErr: true},
+		{name: "repeated SSL mode", dsn: "postgres://signal:secret@db.example.test:5432/signal?sslmode=verify-full&sslmode=disable", wantErr: true},
 		{name: "invalid scheme", dsn: "mysql://localhost/signal", wantErr: true},
 		{name: "missing host", dsn: "postgres:///signal", wantErr: true},
 	}
@@ -152,7 +154,10 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reserve connection for RLS assertions: %v", err)
 	}
-	defer func() { _ = connection.Close() }()
+	defer func() {
+		_, _ = connection.ExecContext(context.Background(), "RESET ROLE")
+		_ = connection.Close()
+	}()
 	if _, err := connection.ExecContext(ctx, "SET ROLE "+quotedRole); err != nil {
 		t.Fatalf("set RLS test role: %v", err)
 	}
