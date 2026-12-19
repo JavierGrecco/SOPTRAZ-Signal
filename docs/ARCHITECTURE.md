@@ -38,7 +38,7 @@ The Relay is the trust boundary for multi-machine aggregation:
 - produces an allow-listed fleet summary;
 - optionally forwards that summary to a PhoneBox agent on the same host.
 
-The first release does not need a long-term telemetry database. SOPTRAZ remains the owner of diagnostic reports and intervention evidence. Historical retention should be added only with an explicit privacy and storage design. **No production Relay service is implemented yet.**
+The first release does not need a long-term telemetry database. SOPTRAZ remains the owner of diagnostic reports and intervention evidence. Historical retention should be added only with an explicit privacy and storage design. **The initial TLS ingest service is implemented on a development branch, but is not yet a production Relay release.**
 
 ## 3. Data flow
 
@@ -57,7 +57,7 @@ flowchart LR
   PB --> W["Declarative Signal widget"]
 ```
 
-The diagram shows the target fleet topology, not the current release state. Today, the Node can run locally and emit NDJSON frames or execute a one-shot local PhoneBox publish using an explicit SOPTRAZ report. The Node batch protocol is defined and validated, but no Relay ingress or remote transport exists yet. A single-machine installation can run these commands alongside PhoneBox. A fleet deployment is a future one-Node-per-computer design with one Relay on a central host. The central PhoneBox installation remains optional.
+The diagram shows the target fleet topology, not the current release state. Today, the Node can run locally and emit NDJSON frames or execute a one-shot local PhoneBox publish using an explicit SOPTRAZ report. The Node batch protocol and TLS ingress are implemented, but no Node sender or validated remote transport exists yet. A single-machine installation can run these commands alongside PhoneBox. A fleet deployment is a future one-Node-per-computer design with one Relay on a central host. The central PhoneBox installation remains optional.
 
 ## 4. Runtime separation
 
