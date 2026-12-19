@@ -467,8 +467,8 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "GRANT INSERT ON signal.tenants, signal.teams, signal.tenant_data_policies, signal.devices, signal.audit_events TO "+quotedAdminRole); err != nil {
 			t.Fatalf("grant admin provisioning inserts: %v", err)
 		}
-		if _, err := db.ExecContext(ctx, "GRANT UPDATE ON signal.node_credentials TO "+quotedAdminRole); err != nil {
-			t.Fatalf("grant credential lifecycle updates: %v", err)
+		if _, err := db.ExecContext(ctx, "GRANT INSERT, UPDATE ON signal.node_credentials TO "+quotedAdminRole); err != nil {
+			t.Fatalf("grant credential enrollment and lifecycle updates: %v", err)
 		}
 
 		var bypassRLS, superuser bool
