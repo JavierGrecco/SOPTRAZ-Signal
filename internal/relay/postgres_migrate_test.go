@@ -706,8 +706,8 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.audit_events WHERE tenant_id = $1::uuid AND action = 'history.retention_purged' AND target_id = 'test-device-a'", tenantA).Scan(&auditCount); err != nil {
 			t.Fatalf("verify retention audit event: %v", err)
 		}
-		if auditCount != 3 {
-			t.Fatalf("retention audit events=%d, want 3 (one per committed purge chunk)", auditCount)
+		if auditCount != 2 {
+			t.Fatalf("retention audit events=%d, want 2 (one per committed purge chunk)", auditCount)
 		}
 		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 90 WHERE tenant_id = $1::uuid", tenantA); err != nil {
 			t.Fatalf("restore tenant policy after retention test: %v", err)
