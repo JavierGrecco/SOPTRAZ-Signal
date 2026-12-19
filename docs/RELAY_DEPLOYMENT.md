@@ -93,10 +93,10 @@ The low-impact Field exporter and its Signal importer are proposed in [SOPTRAZ P
 On the computer being measured, create a single snapshot and pipe it to Signal. The Signal command runs locally as the Node and sends only when the Relay options and this device's credential are supplied:
 
 ```sh
-soptraz telemetry snapshot --json | signal import-soptraz-telemetry \\
-  --relay-url https://relay.example.internal:8443 \\
-  --relay-token-file ./workstation-01.credential.json \\
-  --relay-ca-bundle ./relay-ca.pem \\
+soptraz telemetry snapshot --json | signal import-soptraz-telemetry \
+  --relay-url https://relay.example.internal:8443 \
+  --relay-token-file ./workstation-01.credential.json \
+  --relay-ca-bundle ./relay-ca.pem \
   - workstation-01 linux amd64
 ```
 
@@ -107,10 +107,10 @@ For a finite sampling window, first record the Field watch output to a file, sto
 ```sh
 soptraz telemetry watch --interval 10s --format ndjson > telemetry.ndjson
 # after stopping the watch:
-signal import-soptraz-telemetry --ndjson \\
-  --relay-url https://relay.example.internal:8443 \\
-  --relay-token-file ./workstation-01.credential.json \\
-  --relay-ca-bundle ./relay-ca.pem \\
+signal import-soptraz-telemetry --ndjson \
+  --relay-url https://relay.example.internal:8443 \
+  --relay-token-file ./workstation-01.credential.json \
+  --relay-ca-bundle ./relay-ca.pem \
   telemetry.ndjson workstation-01 linux amd64
 ```
 
