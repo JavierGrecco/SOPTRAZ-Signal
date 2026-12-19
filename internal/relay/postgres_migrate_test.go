@@ -230,6 +230,7 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if visible != 0 {
 			t.Fatalf("tenant context leaked after %s; visible tenants=%d", tenant.name, visible)
 		}
+	}
 
 	// The credential-hash policy permits a token lookup before the tenant
 	// identity is known, but does not expose either tenant's other credentials.
@@ -374,7 +375,6 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 			t.Fatalf("commit late observation transaction: %v", err)
 		}
 	})
-	}
 }
 
 func postgresTestCredential(t *testing.T) string {
