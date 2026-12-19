@@ -586,11 +586,15 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 1 WHERE tenant_id = $1::uuid", tenantA); err != nil {
 			t.Fatalf("set one-day retention for physical purge test: %v", err)
 		}
-		oldObservationBatch := postgresTestNodeBatch("test-device-a", 4,
-			now.Add(time.Second), now.Add(-48*time.Hour), now.Add(-47*time.Hour),
-			"30", model.AvailabilityAvailable, "history-cpu-expired")
-		if err := store.AcceptAuthenticated(ctx, tokenA, "test-device-a", oldObservationBatch, now.Add(2*time.Second)); err != nil {
-			t.Fatalf("ingest old observation before retention purge: %v", err)
+		oldObservationBatches := []NodeBatch{
+			postgresTestNodeBatch("test-device-a", 4, now.Add(time.Second), now.Add(-48*time.Hour), now.Add(-47*time.Hour), "30", model.AvailabilityAvailable, "history-cpu-expired-1"),
+			postgresTestNodeBatch("test-device-a", 5, now.Add(2*time.Second), now.Add(-49*time.Hour), now.Add(-48*time.Hour), "31", model.AvailabilityAvailable, "history-cpu-expired-2"),
+			postgresTestNodeBatch("test-device-a", 6, now.Add(3*time.Second), now.Add(-50*time.Hour), now.Add(-49*time.Hour), "32", model.AvailabilityAvailable, "history-cpu-expired-3"),
+		}
+		for index, oldBatch := range oldObservationBatches {
+			if err := store.AcceptAuthenticated(ctx, tokenA, "test-device-a", oldBatch, now.Add(time.Duration(index+2)*time.Second)); err != nil {
+				t.Fatalf("ingest old observation %d before retention purge: %v", index+1, err)
+			}
 		}
 	})
 
@@ -658,14 +662,23 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("construct PostgreSQL retention store: %v", err)
 		}
+		firstPass, err := store.PurgeTenant(ctx, tenantA, time.Now().UTC(), 1, 1)
+		if err != nil {
+			t.Fatalf("run first bounded tenant history purge: %v", err)
+		}
+		if firstPass.RetentionDays != 1 || firstPass.DevicesScanned != 1 ||
+			firstPass.HistoryRowsDeleted != 1 || firstPass.IngestBatchesDeleted != 1 ||
+			firstPass.BatchesProcessed != 1 || !firstPass.MorePending {
+			t.Fatalf("unexpected first bounded retention result: %+v", firstPass)
+		}
 		result, err := store.PurgeTenant(ctx, tenantA, time.Now().UTC(), 10, 10)
 		if err != nil {
-			t.Fatalf("purge expired tenant history: %v", err)
+			t.Fatalf("complete remaining tenant history purge: %v", err)
 		}
 		if result.RetentionDays != 1 || result.DevicesScanned != 1 ||
-			result.HistoryRowsDeleted != 1 || result.IngestBatchesDeleted != 1 ||
+			result.HistoryRowsDeleted != 2 || result.IngestBatchesDeleted != 2 ||
 			result.BatchesProcessed != 1 || result.MorePending {
-			t.Fatalf("unexpected retention result: %+v", result)
+			t.Fatalf("unexpected second retention result: %+v", result)
 		}
 		var historyCount, batchCount int
 		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_observation_history WHERE tenant_id = $1::uuid AND device_id = 'test-device-a'", tenantA).Scan(&historyCount); err != nil {
@@ -685,15 +698,15 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if err := db.QueryRowContext(ctx, "SELECT sequence_no FROM signal.node_replay_state WHERE tenant_id = $1::uuid AND device_id = 'test-device-a'", tenantA).Scan(&replaySequence); err != nil {
 			t.Fatalf("verify replay position after retention: %v", err)
 		}
-		if replaySequence != 4 {
-			t.Fatalf("retention purger changed replay sequence to %d, want 4", replaySequence)
+		if replaySequence != 6 {
+			t.Fatalf("retention purger changed replay sequence to %d, want 6", replaySequence)
 		}
 		var auditCount int
 		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.audit_events WHERE tenant_id = $1::uuid AND action = 'history.retention_purged' AND target_id = 'test-device-a'", tenantA).Scan(&auditCount); err != nil {
 			t.Fatalf("verify retention audit event: %v", err)
 		}
-		if auditCount != 1 {
-			t.Fatalf("retention audit events=%d, want 1", auditCount)
+		if auditCount != 3 {
+			t.Fatalf("retention audit events=%d, want 3 (one per committed purge chunk)", auditCount)
 		}
 	})
 
