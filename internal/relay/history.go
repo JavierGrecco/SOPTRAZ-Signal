@@ -20,7 +20,11 @@ const (
 	MaxNodeHistoryCursorBytes  = 1024
 )
 
-var ErrInvalidNodeHistoryQuery = errors.New("invalid Node history query")
+var (
+	ErrInvalidNodeHistoryQuery       = errors.New("invalid Node history query")
+	ErrNodeHistoryDisabled           = errors.New("Node history is disabled by tenant policy")
+	ErrNodeHistoryOutsideRetention   = errors.New("Node history query is outside tenant retention")
+)
 
 // NodeHistoryQuery is a bounded, device-scoped history request. From is
 // inclusive and To is exclusive. Cursor fields are populated only by the
