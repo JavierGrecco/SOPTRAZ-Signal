@@ -569,7 +569,7 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 			t.Fatalf("history-disabled ingest left history=%d batches=%d latest=%s; want 2, 2, 75", retainedHistory, retainedBatches, latestDisabledValue)
 		}
 		t.Cleanup(func() {
-			_, _ = db.ExecContext(context.Background(), "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 90 WHERE tenant_id = $1::uuid", tenantA)
+			_, _ = db.ExecContext(context.Background(), "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 1 WHERE tenant_id = $1::uuid", tenantA)
 		})
 		if _, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", query); !errors.Is(err, ErrNodeHistoryDisabled) {
 			t.Fatalf("disabled history query error=%v, want ErrNodeHistoryDisabled", err)
@@ -708,6 +708,9 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		}
 		if auditCount != 3 {
 			t.Fatalf("retention audit events=%d, want 3 (one per committed purge chunk)", auditCount)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 90 WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("restore tenant policy after retention test: %v", err)
 		}
 	})
 
