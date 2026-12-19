@@ -118,6 +118,27 @@ func TestBuildSingleHostFleetSummaryPreservesSourcesWithoutClaimingCorrelation(t
 	}
 }
 
+func TestBuildSingleHostFleetSummarySupportsPhoneBoxOnly(t *testing.T) {
+	phoneBoxObservations, _, generatedAt := singleHostFleetFixtures()
+	summary, err := BuildSingleHostFleetSummary(phoneBoxObservations, nil, generatedAt)
+	if err != nil {
+		t.Fatalf("BuildSingleHostFleetSummary() PhoneBox-only error = %v", err)
+	}
+	if err := summary.Validate(); err != nil {
+		t.Fatalf("PhoneBox-only summary is invalid: %v", err)
+	}
+	if len(summary.Nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1", len(summary.Nodes))
+	}
+	node := summary.Nodes[0]
+	if len(node.Metrics) != len(phoneBoxObservations) {
+		t.Fatalf("metrics = %d, want %d PhoneBox metrics", len(node.Metrics), len(phoneBoxObservations))
+	}
+	if len(node.Findings) != 0 {
+		t.Fatalf("PhoneBox-only summary must not invent a diagnostic finding: %+v", node.Findings)
+	}
+}
+
 func TestBuildSingleHostFleetSummaryRejectsIncompleteOrMismatchedInputs(t *testing.T) {
 	phoneBoxObservations, diagnosticObservations, generatedAt := singleHostFleetFixtures()
 	tests := []struct {
@@ -127,7 +148,6 @@ func TestBuildSingleHostFleetSummaryRejectsIncompleteOrMismatchedInputs(t *testi
 		generated  time.Time
 	}{
 		{name: "missing PhoneBox", diagnostic: diagnosticObservations, generated: generatedAt},
-		{name: "missing SOPTRAZ report", phoneBox: phoneBoxObservations, generated: generatedAt},
 		{name: "missing generation time", phoneBox: phoneBoxObservations, diagnostic: diagnosticObservations},
 	}
 	for _, test := range tests {
