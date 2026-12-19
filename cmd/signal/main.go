@@ -185,7 +185,7 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	ctx, stop := signals.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signals.NotifyContext(context.Background(), relayShutdownSignals()...)
 	defer stop()
 	serveErrors := make(chan error, 1)
 	go func() {
