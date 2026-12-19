@@ -1,0 +1,169 @@
+# Relay deployment and rotation runbook
+
+Status: **operator runbook for the current development-stage Relay**. The automated two-Node test is local and deterministic; it is not certification of a multi-machine deployment.
+
+## Scope and deployment limits
+
+The current Relay is suitable for controlled development and pilot validation only. Its credential registry and combined replay/observation state are single-process file stores. They do not provide multi-instance coordination, high availability, database-grade transactions or a production secret-management boundary. Do not run multiple Relay processes against the same files, put the files on a shared network filesystem, or expose this implementation as a production fleet service without a reviewed transactional backend and security review.
+
+The Relay accepts authenticated Node observation batches only. It has no remote administration API, shell, command execution, or remote diagnostic trigger. Nodes send data to the Relay; they do not receive commands.
+
+The bearer credential is sent over TLS. The current design does not implement mutual TLS. A private CA bundle is supported on Nodes; no certificate issuer, ACME client, automatic renewal or certificate hot-reload is included.
+
+## 1. Provision the Relay certificate
+
+Use the organization’s approved certificate authority or certificate automation process. Issue a server certificate with a Subject Alternative Name (SAN) matching the exact DNS name or IP address that Nodes will use in `--relay-url`. A DNS SAN is required for a DNS endpoint; an IP SAN is required when Nodes connect by IP. Do not rely on the legacy Common Name field.
+
+Install the certificate chain and matching private key on the Relay host. The Relay checks that both paths are regular files (not symlinks) and that the pair matches. On Unix, the private key must not be accessible by group or others; mode `0600` is recommended. On Windows, use filesystem ACLs to grant access only to the Relay service identity and administrators.
+
+Keep the credential registry, observation state, certificate and private key in operator-managed locations with restricted access. Use separate paths for `--credential-file` and `--state-file`; they are independent stores and each uses its own exclusive lock. On Unix, a private directory such as mode `0700` is appropriate. On Windows, apply restrictive ACLs to the directories and files.
+
+The server reads its certificate and key at startup. Replacing the files does not reload the certificate in a running process; restart the Relay after a certificate change.
+
+## 2. Enroll each Node
+
+Credential administration is local to the Relay host. The serving process holds the credential registry's exclusive lock, so stop `relay serve` before enrolling, rotating, revoking or listing credentials.
+
+For each Node, issue a distinct opaque device ID and a distinct credential. Redirect the one-time credential response directly into a protected file; do not copy it into tickets, chat, shell history, logs or source control.
+
+Example for a Unix Relay host:
+
+```sh
+umask 077
+signal relay credential enroll \
+  --state-file /var/lib/signal-relay/credentials.json \
+  --device-id workstation-01 > workstation-01.credential.json
+```
+
+Repeat the command with the next device ID for every Node while the Relay remains stopped. The enrollment response contains the device ID, generation and bearer credential. The plaintext token is shown once; the store persists only its SHA-256 verifier. The file is a bearer secret and must be transferred to that Node through an approved protected channel.
+
+Before distributing the file, check its permissions:
+
+```sh
+chmod 600 workstation-01.credential.json
+```
+
+On Windows, protect the file with an ACL that grants read access only to the Signal Node service identity and administrators. The token loader rejects symlinks, non-regular files and (on Unix) group/world-accessible token files. The credential JSON's `deviceId` must exactly match the Node's configured `--device-id`.
+
+Start or restart the Relay after all local credential operations are complete. Do not try to run the credential CLI while the service is active; the exclusive lock is intentional.
+
+## 3. Start the Relay
+
+The default listener is `127.0.0.1:8443`, which is loopback-only. For remote Nodes, select a deliberate bind address and explicitly opt in to the non-loopback listener:
+
+```sh
+signal relay serve \
+  --listen 0.0.0.0:8443 \
+  --allow-remote \
+  --credential-file /var/lib/signal-relay/credentials.json \
+  --state-file /var/lib/signal-relay/relay-state.json \
+  --tls-cert /etc/signal-relay/tls/relay-chain.pem \
+  --tls-key /etc/signal-relay/tls/relay-key.pem
+```
+
+Bind only as broadly as the network design requires. Restrict the host firewall to the approved Node network or overlay and the Relay port. Prefer a private network overlay where appropriate, but keep TLS certificate validation enabled. Do not expose the listener to the public internet merely because authentication and TLS are present.
+
+The Relay enforces TLS 1.2 or newer, bounded request/body/header sizes, read/write/idle timeouts, a concurrency cap and a per-device request-rate limit. The endpoint accepts only `POST /v1/nodes/{deviceId}/observations`.
+
+A stale `.lock` file may remain after an unclean shutdown. Never remove one just because startup reports a lock conflict. First verify that no Relay process is still active and that the lock belongs to the stopped process; only then may an operator remove the stale lock file.
+
+## 4. Configure each Node
+
+For a certificate signed by a private CA, deliver the CA certificate bundle to the Node over the approved trust-distribution channel. The Node client combines system roots with the explicit PEM bundle and verifies both the chain and endpoint hostname. Do not disable verification or use a plain-HTTP endpoint.
+
+Example:
+
+```sh
+signal watch-phonebox \
+  --device-id workstation-01 \
+  --interval 30s \
+  --relay-url https://relay.example.internal:8443 \
+  --relay-token-file ./workstation-01.credential.json \
+  --relay-ca-bundle ./relay-ca.pem
+```
+
+For a publicly trusted server certificate, omit `--relay-ca-bundle`. The Relay URL must be an HTTPS origin without a path, query or embedded credentials. The Node token is sent only in the Authorization header. Redirects and environment/system HTTP proxies are disabled.
+
+Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-file` are supplied. The local NDJSON frame is still written before forwarding. Continuous mode retries transient failures briefly and then tries the current snapshot at the next poll; there is no persistent offline queue or historical backlog across restarts.
+
+## 5. Verify the deployment
+
+Start one Node and confirm that its local command continues to emit NDJSON and that the sender reports no Relay error. Repeat with a second Node using a different device ID, token file and the same Relay URL/CA.
+
+The automated test `TestTwoNodeClientsShareRelayWithoutCrossDeviceStateOrCredentials` exercises two concurrent HTTPS clients against one local TLS Relay. It checks distinct credentials, independent sequence progression, isolated per-device observations, rejection of a token used against the other device's route, and recovery of both device states after reopening the state file.
+
+Run the test from the repository root with:
+
+```sh
+go test ./internal/relay -run TestTwoNodeClientsShareRelayWithoutCrossDeviceStateOrCredentials -count=1
+```
+
+This is an in-process test using a local TLS test server and test CA. It does **not** verify DNS, real network paths, firewalls, external certificate issuance, host service management, Windows ACLs or a live PhoneBox Agent on two physical machines. Those require a separate operator-run deployment check and must not be described as completed by the Go test.
+
+The current implementation has no remote status or administration endpoint. Credential metadata can be listed locally only while the Relay is stopped:
+
+```sh
+signal relay credential list --state-file /var/lib/signal-relay/credentials.json
+```
+
+The list command returns device IDs, generations and timestamps, not bearer tokens.
+
+## 6. Rotate or revoke a Node credential
+
+Rotation is an immediate replacement: when the new verifier is persisted, the previous token becomes invalid. There is no overlapping-token grace period. Plan a short interruption for that Node.
+
+1. Stop the Relay.
+2. Issue a new one-time token into a protected output file:
+
+   ```sh
+   umask 077
+   signal relay credential rotate \
+     --state-file /var/lib/signal-relay/credentials.json \
+     --device-id workstation-01 > workstation-01.credential.json
+   chmod 600 workstation-01.credential.json
+   ```
+
+3. Deliver the new file to the matching Node using the protected channel and replace its old token file.
+4. Restart the Relay and restart the Node process so it reads the new credential.
+5. Confirm that the Node forwards successfully. Securely delete the superseded token file in accordance with the organization’s secret-handling policy.
+
+To disable a device, stop the Relay and run:
+
+```sh
+signal relay credential revoke \
+  --state-file /var/lib/signal-relay/credentials.json \
+  --device-id workstation-01
+```
+
+Then restart the Relay. Revoked device IDs remain as tombstones and cannot be silently re-enrolled; explicitly rotate only an active credential, or follow the operator's approved replacement-device procedure.
+
+Because the current credential backend is file-based and locked by the server, credential rotation/revocation is not zero-downtime and cannot be performed through HTTP.
+
+## 7. Rotate the TLS server certificate or CA
+
+For a renewed server certificate signed by the same trusted CA:
+
+1. Install the new certificate chain and matching private key with the required file ownership and permissions.
+2. Restart the Relay so it loads the new pair.
+3. Confirm that Nodes can still validate the endpoint and forward a fresh batch.
+
+For a CA change, use an overlap:
+
+1. Distribute a PEM trust bundle containing both the old and new CA roots to all Nodes.
+2. Confirm that the Node configuration references the updated bundle.
+3. Install the new server certificate/key and restart the Relay.
+4. Verify Node forwarding.
+5. Remove the old CA root from Node trust bundles after the fleet has moved to the new certificate.
+
+The Node trust bundle is additive to system roots. Keep private CA keys under the CA operator's control; only CA certificates belong in the Node trust bundle. Do not distribute the Relay private key to Nodes.
+
+## 8. Operational boundaries
+
+- Keep the Relay credential registry and observation state private and backed up according to the pilot's data-retention policy. State contains telemetry and replay positions; credentials contain verifiers and device metadata.
+- Do not share the same file paths between credential and observation state stores.
+- Do not run two Relay instances against these files or use a shared network filesystem.
+- There is no persistent Node delivery queue. Gaps during outages are expected and are not backfilled.
+- A Relay restart reloads the file-backed state and credentials, but an interrupted or unclean shutdown may require lock-file inspection.
+- There is no remote enrollment, rotation or revocation endpoint, no remote command API and no automatic SOPTRAZ diagnostic execution.
+- PhoneBox Agent 0.11.7 live compatibility and two-physical-Node validation remain separate release gates.
+- Complete a security review and move to a reviewed transactional multi-instance store before production or high-availability deployment.
