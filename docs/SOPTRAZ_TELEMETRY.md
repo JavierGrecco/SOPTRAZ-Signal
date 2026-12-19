@@ -2,7 +2,7 @@
 
 **Input schema:** `soptraz.telemetry.v1`  
 **Signal adapter:** `soptraz-telemetry-json`  
-**State:** implemented on the development branch. The upstream exporter is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged.
+**State:** implemented on SOPTRAZ `main` and integrated in [PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151). Packaged stable releases are a separate release step.
 
 ## Commands
 
