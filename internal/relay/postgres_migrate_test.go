@@ -109,6 +109,9 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	if err := ApplyPostgresMigrations(ctx, db); err != nil {
 		t.Fatalf("second migration run should be idempotent: %v", err)
 	}
+	if err := VerifyPostgresSchema(ctx, db); err != nil {
+		t.Fatalf("verify current runtime schema: %v", err)
+	}
 
 	var version int
 	if err := db.QueryRowContext(ctx, "SELECT MAX(version) FROM signal.schema_migrations").Scan(&version); err != nil {
