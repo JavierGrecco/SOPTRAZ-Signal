@@ -22,7 +22,6 @@ type relayFleetSummarySource interface {
 	FleetSummary(time.Time, relay.FleetFreshnessPolicy) (model.FleetSummary, error)
 }
 
-
 type relayCredentialInventorySource interface {
 	List() ([]relay.CredentialInfo, error)
 }
