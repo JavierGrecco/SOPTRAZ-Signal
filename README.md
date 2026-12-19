@@ -99,7 +99,7 @@ go run ./cmd/signal relay serve --credential-file ./relay/credentials.json --sta
 # omit --once to keep polling until Ctrl+C
 ```
 
-Credential enrollment/rotation prints the newly issued bearer token once to standard output. Capture it directly into a protected secret manager; it is not recoverable from the credential file. Do not paste it into tickets, logs or chat. The commands are local administration only and do not start a Relay listener.
+Credential enrollment/rotation prints the newly issued bearer token once to standard output. Capture it directly into a protected secret manager; it is not recoverable from the credential file. Do not paste it into tickets, logs or chat. Stop `relay serve` before running credential administration commands because the server holds the credential-store lock; restart it afterwards. The commands are local administration only and do not start a Relay listener.
 
 ## Project principles
 
