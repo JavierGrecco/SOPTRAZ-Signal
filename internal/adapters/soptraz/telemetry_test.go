@@ -85,8 +85,14 @@ func TestImportTelemetrySnapshotPreservesUnavailableAndUnsupportedAsNull(t *test
 	)
 	input = strings.Replace(
 		input,
-		`"name":"system.swap.used_percent","value":10.0,"unit":"percent","availability":"available"`,
-		`"name":"system.swap.used_percent","value":null,"unit":"percent","availability":"unsupported"`,
+		`"name":"system.process.count","value":120,"unit":"count","availability":"available"`,
+		`"name":"system.process.count","value":null,"unit":"count","availability":"unsupported"`,
+		1,
+	)
+	input = strings.Replace(
+		input,
+		`"name":"system.uptime_seconds","value":9000,"unit":"seconds","availability":"available"`,
+		`"name":"system.uptime_seconds","value":null,"unit":"seconds","availability":"unsupported"`,
 		1,
 	)
 	input = strings.Replace(input, `"collection_status": "ok"`, `"collection_status": "partial"`, 1)
@@ -104,11 +110,45 @@ func TestImportTelemetrySnapshotPreservesUnavailableAndUnsupportedAsNull(t *test
 			if observation.Coverage != model.CoveragePartial {
 				t.Fatalf("coverage = %s, want partial", observation.Coverage)
 			}
-		case "system.swap.used_percent":
+		case "system.process.count", "system.uptime_seconds":
 			if observation.Metric.Availability != model.AvailabilityUnsupported || string(observation.Metric.Value) != "null" {
-				t.Fatalf("unsupported metric was not retained as null: %+v", observation.Metric)
+				t.Fatalf("platform-unsupported metric was not retained as null: %+v", observation.Metric)
 			}
 		}
+	}
+}
+
+func TestImportTelemetrySnapshotEnforcesLinuxOnlyMetricAvailability(t *testing.T) {
+	nonLinuxFixture := strings.Replace(
+		telemetryV1Fixture,
+		`"name":"system.process.count","value":120,"unit":"count","availability":"available"`,
+		`"name":"system.process.count","value":null,"unit":"count","availability":"unsupported"`,
+		1,
+	)
+	nonLinuxFixture = strings.Replace(
+		nonLinuxFixture,
+		`"name":"system.uptime_seconds","value":9000,"unit":"seconds","availability":"available"`,
+		`"name":"system.uptime_seconds","value":null,"unit":"seconds","availability":"unsupported"`,
+		1,
+	)
+	nonLinuxFixture = strings.Replace(nonLinuxFixture, `"collection_status": "ok"`, `"collection_status": "partial"`, 1)
+
+	for _, platform := range []string{"windows", "darwin"} {
+		t.Run(platform+" accepts source unsupported metrics", func(t *testing.T) {
+			if _, err := ImportTelemetrySnapshot(strings.NewReader(nonLinuxFixture), "device-platform", platform, "amd64"); err != nil {
+				t.Fatalf("non-Linux exporter output rejected: %v", err)
+			}
+		})
+	}
+
+	if _, err := ImportTelemetrySnapshot(strings.NewReader(nonLinuxFixture), "device-platform", "linux", "amd64"); err == nil {
+		t.Fatal("Linux import accepted unsupported process-count and uptime metrics")
+	}
+	if _, err := ImportTelemetrySnapshot(strings.NewReader(telemetryV1Fixture), "device-platform", "windows", "amd64"); err == nil {
+		t.Fatal("Windows import accepted Linux-only metrics as available")
+	}
+	if _, err := ImportTelemetrySnapshot(strings.NewReader(telemetryV1Fixture), "device-platform", "darwin", "arm64"); err == nil {
+		t.Fatal("macOS import accepted Linux-only metrics as available")
 	}
 }
 
