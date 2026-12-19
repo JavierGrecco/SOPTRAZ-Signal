@@ -359,6 +359,11 @@ func nodeOutboxMetricKey(observation model.Observation) string {
 
 // NodeBatchSender is implemented by NodeRelayClient and makes the durable
 // sender independently testable without a live network.
+// ErrNodeRelayDeliveryPending marks a transport failure after the snapshot was
+// safely written to the durable outbox. Callers may continue collecting; file
+// persistence or acknowledgement-cleanup errors must remain fatal.
+var ErrNodeRelayDeliveryPending = errors.New("latest Node snapshot remains queued pending Relay acknowledgement")
+
 type NodeBatchSender interface {
 	Send(context.Context, []model.Observation) error
 }
@@ -378,6 +383,9 @@ func (s *DurableNodeRelaySender) Send(ctx context.Context, observations []model.
 	if s == nil || s.Sender == nil || s.Outbox == nil {
 		return errors.New("durable Node Relay sender requires a sender and outbox")
 	}
+	if ctx == nil {
+		return errors.New("durable Node Relay sender requires a context")
+	}
 	if err := s.Outbox.Save(observations); err != nil {
 		return fmt.Errorf("persist Node snapshot before Relay send: %w", err)
 	}
@@ -389,7 +397,7 @@ func (s *DurableNodeRelaySender) Send(ctx context.Context, observations []model.
 		return errors.New("Node outbox has no pending snapshot after save")
 	}
 	if err := s.Sender.Send(ctx, pending); err != nil {
-		return fmt.Errorf("Relay send failed; latest snapshot remains in the durable outbox: %w", err)
+		return fmt.Errorf("%w: %v", ErrNodeRelayDeliveryPending, err)
 	}
 	if err := s.Outbox.Clear(); err != nil {
 		return fmt.Errorf("Relay acknowledged the snapshot but the durable outbox could not be cleared: %w", err)
