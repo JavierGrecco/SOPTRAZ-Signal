@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` transport envelope, replay guards and a single-process file-backed replay checkpoint are implemented on the Relay work branch. A file-backed per-node credential registry now supports one-time 256-bit token issuance, rotation, revocation and constant-time verifier checks; only SHA-256 verifiers are persisted. A TLS-only Node ingest handler and `signal relay serve` command now exist on the Relay work branch. The server defaults to loopback, requires explicit `--allow-remote` for non-loopback binding, enforces bearer/device identity, body/concurrency/rate limits and persists replay position with observations before ACK. There is still no Node sender, remote enrollment API, live multi-node certification or multi-instance database; file stores remain single-process local checkpoints. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` transport envelope, replay guards and a single-process file-backed replay checkpoint are implemented on the Relay work branch. A file-backed per-node credential registry now supports one-time 256-bit token issuance, rotation, revocation and constant-time verifier checks; only SHA-256 verifiers are persisted. A TLS-only Node ingest handler and `signal relay serve` command now exist on the Relay work branch. The server defaults to loopback, requires explicit `--allow-remote` for non-loopback binding, enforces bearer/device identity, body/concurrency/rate limits and persists replay position with observations before ACK. An optional HTTPS Node sender now exists behind explicit `--relay-url` and `--relay-token-file` flags; local NDJSON output remains enabled. The sender validates the Relay certificate, sends bearer-authenticated batches with session/sequence tracking and bounded retry, and refuses redirects. There is still no offline/durable sender queue, remote enrollment API, live multi-node certification or multi-instance database; file stores remain single-process local checkpoints. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
 
 ## Why Signal exists
 
@@ -48,7 +48,7 @@ Important boundaries:
 
 - PhoneBox `GET /api/state` is read locally on the same computer by an optional adapter. It is a panel state contract, not a stable external schema; its root timestamp dates the frame, not the exact sample instant for every metric. Signal checks `GET /api/info` and refuses untested versions; the initial source-inspected pin is exactly `0.11.7`; live compatibility certification is still pending.
 - The local adapter extracts only the `pc` fields it explicitly supports and the root observation timestamp. It drops every other state and info field.
-- Remote Signal Nodes are intended to authenticate to the Signal Relay with individual device credentials over TLS. They never receive PhoneBox's phone key or webhook key. The Node batch envelope is specified in [Relay protocol](docs/RELAY_PROTOCOL.md); the network transport is not implemented.
+- Remote Signal Nodes can opt in to authenticate to the Signal Relay with individual device credentials over verified TLS. They never receive PhoneBox's phone key or webhook key. Remote transmission is disabled by default; configure `watch-phonebox --relay-url ... --relay-token-file ...` explicitly. The Node batch contract and HTTPS transport are documented in [Relay protocol](docs/RELAY_PROTOCOL.md).
 - The Relay is intended to send the aggregate to the PhoneBox agent on loopback. The webhook key is not needed for a local sender.
 - PhoneBox declarative plugins have no network access or sidecar execution. Signal performs I/O; the plugin only renders a declared pushed value.
 - A PhoneBox-derived metric and a SOPTRAZ-derived metric are not automatically independent evidence. Correlation rules must account for shared underlying OS APIs and collector families.
@@ -62,15 +62,15 @@ The repository currently provides:
 - a versioned scalar Observation contract and strict Go validator;
 - JSON Schemas for observations, findings, node batches and fleet summaries;
 - a PhoneBox loopback client that checks the agent version (initial source-inspected pin: 0.11.7), applies response/time limits, refuses redirects and maps a conservative set of seven scalar metrics;
-- a local Signal Node command (`watch-phonebox`) with sequential configurable polling, a 256-observation in-memory latest-state cache, stale-sample rejection and self-contained NDJSON frames;
+- a Signal Node command (`watch-phonebox`) with sequential configurable polling, a 256-observation in-memory latest-state cache, stale-sample rejection and self-contained NDJSON frames; optional verified HTTPS forwarding is disabled unless configured;
 - a 20-second minimum polling interval; polling errors are written to stderr and do not emit a misleading frame;
 - a typed fleet-summary contract and a loopback-only PhoneBox publisher client, wired to a one-shot single-host CLI lifecycle (90-second expiry, fixed key and bounded payload);
 - a declarative PhoneBox plugin package that reads only the exact `soptraz.signal.fleet` push key, requests no PhoneBox state fields and renders pushed values as text;
 - a strict `signal.node-batch.v1` decoder with a 1 MiB request cap, 256-observation limit, exact device binding, unique observation IDs, five-minute transport freshness window and 30-second clock-skew allowance;
 - a bounded in-memory replay-ordering primitive plus a file-backed checkpoint for one Relay process; the file backend recovers after normal restarts but is not a distributed/transactional production replay boundary;
 - a file-backed per-node credential lifecycle primitive: one-time 256-bit base64url tokens, SHA-256 verifiers at rest, rotation, revocation, constant-time hash comparison and a bounded single-process registry;
-- a local credential verifier that authenticates opaque per-node bearer tokens; the TLS ingress identity-binding handler is still pending;
-- a single-process Relay state snapshot that persists each device's replay position and bounded latest-observation set together, so a batch sequence is not committed separately from its telemetry; it is not yet wired to HTTP ingress;
+- a TLS-only Node ingest handler and a verified HTTPS Node sender with bearer authentication, URL/envelope identity binding, session/sequence tracking, bounded transient retries and strict ACK validation;
+- a single-process Relay state snapshot that persists each device's replay position and bounded latest-observation set together before the HTTP handler sends a success ACK;
 - a privacy-filtered SOPTRAZ `pc-check --json` v1.4.0 importer that emits allow-listed summary observations and requires explicit read-only/inactive-network flags;
 - tests covering unsupported versions, redirects, timestamps, privacy boundary and unknown values.
 
@@ -89,6 +89,10 @@ go run ./cmd/signal version
 go run ./cmd/signal validate-observation examples/observation.phonebox.json
 go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
 go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --once
+# Optional remote forwarding; capture enrollment JSON through a protected file:
+umask 077
+go run ./cmd/signal relay credential enroll --state-file ./relay/credentials.json --device-id device-id-01 > ./node-device-id-01.credential.json
+go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --relay-url https://relay.example:8443 --relay-token-file ./node-device-id-01.credential.json --relay-ca-bundle ./relay-ca.pem
 go run ./cmd/signal publish-fleet --device-id device-id-01 --pc-check-report path/to/pc-check.json
 go run ./cmd/signal relay credential enroll --state-file ./relay/credentials.json --device-id device-id-01
 go run ./cmd/signal relay credential list --state-file ./relay/credentials.json
@@ -99,7 +103,7 @@ go run ./cmd/signal relay serve --credential-file ./relay/credentials.json --sta
 # omit --once to keep polling until Ctrl+C
 ```
 
-Credential enrollment/rotation prints the newly issued bearer token once to standard output. Capture it directly into a protected secret manager; it is not recoverable from the credential file. Do not paste it into tickets, logs or chat. Stop `relay serve` before running credential administration commands because the server holds the credential-store lock; restart it afterwards. The commands are local administration only and do not start a Relay listener.
+Credential enrollment/rotation prints the newly issued bearer token once to standard output. Capture it through a protected file or secret manager; it is not recoverable from the credential file. The Node sender has no persistent offline queue: it retries transient failures briefly and retries on the next successful polling cycle. Do not paste it into tickets, logs or chat. Stop `relay serve` before running credential administration commands because the server holds the credential-store lock; restart it afterwards. The commands are local administration only and do not start a Relay listener.
 
 ## Project principles
 
