@@ -216,14 +216,17 @@ func acceptPostgresNodeBatch(ctx context.Context, tx *sql.Tx, tokenHash []byte, 
 		return ErrInvalidNodeCredential
 	}
 
-	var teamID, deviceStatus, teamStatus string
-	err = tx.QueryRowContext(ctx, "SELECT d.team_id::text, d.status, t.status FROM signal.devices d JOIN signal.teams t ON t.tenant_id = d.tenant_id AND t.team_id = d.team_id WHERE d.tenant_id = $1::uuid AND d.device_id = $2", tenantID, deviceID).
-		Scan(&teamID, &deviceStatus, &teamStatus)
+	var teamID, deviceStatus, teamStatus, tenantStatus string
+	err = tx.QueryRowContext(ctx, "SELECT d.team_id::text, d.status, t.status, tenant.status FROM signal.devices d JOIN signal.teams t ON t.tenant_id = d.tenant_id AND t.team_id = d.team_id JOIN signal.tenants tenant ON tenant.tenant_id = d.tenant_id WHERE d.tenant_id = $1::uuid AND d.device_id = $2", tenantID, deviceID).
+		Scan(&teamID, &deviceStatus, &teamStatus, &tenantStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrInvalidNodeCredential
 	}
 	if err != nil {
 		return fmt.Errorf("%w: resolve Node device/team: %v", ErrRelayStatePersistence, err)
+	}
+	if tenantStatus != "active" {
+		return ErrTenantInactive
 	}
 	if deviceStatus != "active" || teamStatus != "active" {
 		return ErrInvalidNodeCredential
