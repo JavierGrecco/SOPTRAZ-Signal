@@ -63,7 +63,40 @@ TO signal_runtime;
 
 Set the runtime login password through a protected secret-management process (for example, an interactive `psql \\password signal_runtime` prompt). Do not place a plaintext password in a checked-in SQL file or shell history.
 
-The role intentionally has no UPDATE permission on `node_credentials`, no DELETE permission on telemetry tables, and no CREATE/ALTER/DDL permission. PostgreSQL RLS remains mandatory even when these grants are installed. Review and narrow grants again when a history read API or administration surface is added. Do not reuse this runtime role as the migration identity.
+The role intentionally has no UPDATE permission on `node_credentials`, no DELETE permission on telemetry tables, and no CREATE/ALTER/DDL permission. PostgreSQL RLS remains mandatory even when these grants are installed. Review and narrow grants again when a history read API is added. Do not reuse this runtime role as the migration identity.
+
+### One-off administration identity
+
+The `signal relay admin` commands use a separate `SIGNAL_ADMIN_DATABASE_URL`. This identity is deliberately more privileged than the runtime role, because the CLI creates tenants and teams before a tenant context exists. It has `BYPASSRLS`, but is not a superuser, has no DDL or role-management privileges, and receives grants only on the administration tables. It must never be configured on the long-running Relay service.
+
+```sql
+CREATE ROLE signal_admin LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT BYPASSRLS;
+GRANT CONNECT ON DATABASE signal TO signal_admin;
+GRANT USAGE ON SCHEMA signal TO signal_admin;
+
+GRANT SELECT ON signal.schema_migrations TO signal_admin;
+GRANT SELECT, INSERT ON signal.tenants,
+                        signal.teams,
+                        signal.tenant_data_policies,
+                        signal.devices
+TO signal_admin;
+GRANT SELECT, INSERT, UPDATE ON signal.node_credentials TO signal_admin;
+GRANT INSERT ON signal.audit_events TO signal_admin;
+```
+
+Set its login secret through a protected secret-management process (for example, an interactive `psql \\password signal_admin` prompt). Do not store a plaintext password in SQL files or shell history. This role can administer tenant identity and device credentials, but it has no grants on observation history, ingest batches, replay state or latest telemetry. Treat its DSN as an offline operator credential, use it only for one-off commands, and keep its output in a protected terminal because device enrollment/rotation prints a bearer token once.
+
+Example bootstrap sequence:
+
+```sh
+export SIGNAL_ADMIN_DATABASE_URL='postgres://signal_admin:REDACTED@localhost:5432/signal?sslmode=disable'
+
+signal relay admin tenant create --slug example-org --display-name "Example Organization" --retention-days 90
+signal relay admin team create --tenant-id <tenant-uuid> --slug operations --display-name "Operations"
+signal relay admin device enroll --tenant-id <tenant-uuid> --team-id <team-uuid> --device-id workstation-01 --platform windows --architecture amd64
+```
+
+The enrollment response prints the bearer credential once; place it in the Node's protected token file/secret manager. Do not paste it into issues, chat, shell history or logs. To replace or invalidate a device token, use `signal relay admin credential rotate` or `revoke`. Use `list` to inspect generation and revocation metadata; it never returns token material. The old file-store `signal relay credential` commands remain separate and are not used by PostgreSQL mode.
 
 ## Tenant isolation contract
 
@@ -92,4 +125,4 @@ Retention is represented by an explicit tenant policy. Historical read endpoints
 
 ## Operational gates
 
-PostgreSQL mode now uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The service uses SIGNAL_DATABASE_URL and must have the runtime grants above. The CLI does not yet create tenants, teams, devices or credentials in PostgreSQL, so these must be provisioned through a controlled administrator workflow before a Node can authenticate. The PostgreSQL PhoneBox publisher is also not enabled yet. Before production fleet use, Signal still needs tenant/team/device provisioning and credential rotation/revocation commands, bounded and paginated historical read APIs, retention enforcement, least-privilege runtime grants for the full read path, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
+PostgreSQL mode now uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The service uses SIGNAL_DATABASE_URL and must have the runtime grants above. The one-off `signal relay admin` commands use SIGNAL_ADMIN_DATABASE_URL to create tenants, teams, enroll devices, and rotate/revoke/list credentials. The PostgreSQL PhoneBox publisher is not enabled yet. Before production fleet use, Signal still needs tenant/team/device provisioning and credential rotation/revocation commands, bounded and paginated historical read APIs, retention enforcement, least-privilege runtime grants for the full read path, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.

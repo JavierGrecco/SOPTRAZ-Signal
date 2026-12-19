@@ -489,6 +489,40 @@ func TestRelayMigratePostgresRequiresSeparateMigrationDSN(t *testing.T) {
 	}
 }
 
+func TestRelayAdminRequiresDedicatedAdminDatabaseURL(t *testing.T) {
+	t.Setenv("SIGNAL_ADMIN_DATABASE_URL", "")
+	t.Setenv("SIGNAL_DATABASE_URL", "postgres://runtime:secret@localhost/signal?sslmode=disable")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"relay", "admin", "tenant", "create", "--slug", "example", "--display-name", "Example"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "SIGNAL_ADMIN_DATABASE_URL") {
+		t.Fatalf("admin command without dedicated DSN: exit=%d stderr=%s", code, stderr.String())
+	}
+}
+
+func TestRelayAdminValidatesTenantAndRetentionArguments(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "missing tenant labels", args: []string{"relay", "admin", "tenant", "create"}, want: "--slug and --display-name"},
+		{name: "retention too short", args: []string{"relay", "admin", "tenant", "create", "--slug", "example", "--display-name", "Example", "--retention-days", "0"}, want: "between 1 and 3650"},
+		{name: "unsupported administration action", args: []string{"relay", "admin", "user", "create"}, want: "unsupported Relay administration action"},
+		{name: "credential list requires tenant", args: []string{"relay", "admin", "credential", "list"}, want: "--tenant-id"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(test.args, &stdout, &stderr); code != 2 {
+				t.Fatalf("exit = %d, want 2; stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+			}
+			if !strings.Contains(stderr.String(), test.want) {
+				t.Fatalf("stderr=%q, want substring %q", stderr.String(), test.want)
+			}
+		})
+	}
+}
+
 func TestRelayServeCLIRequiresCredentialStateAndTLSFiles(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"relay", "serve"}, &stdout, &stderr); code != 2 {
