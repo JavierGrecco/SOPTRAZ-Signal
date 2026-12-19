@@ -13,8 +13,8 @@ import (
 )
 
 type outboxTestSender struct {
-	err    error
-	calls  int
+	err     error
+	calls   int
 	batches [][]model.Observation
 }
 
