@@ -273,15 +273,14 @@ func (a ingestTestAcceptor) Accept(NodeBatch, time.Time) error {
 	return a.err
 }
 
-
 type historyIngestTestStore struct {
 	*FileRelayStateStore
-	page        NodeHistoryPage
-	err         error
-	calls       int
-	lastToken   string
-	lastDevice  string
-	lastQuery   NodeHistoryQuery
+	page       NodeHistoryPage
+	err        error
+	calls      int
+	lastToken  string
+	lastDevice string
+	lastQuery  NodeHistoryQuery
 }
 
 func (s *historyIngestTestStore) QueryNodeHistoryContext(ctx context.Context, token, deviceID string, query NodeHistoryQuery) (NodeHistoryPage, error) {
