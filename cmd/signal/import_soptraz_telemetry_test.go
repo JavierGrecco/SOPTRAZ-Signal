@@ -281,3 +281,56 @@ func TestImportSOPTRAZTelemetryNDJSONForwardsOnlyLatestSnapshot(t *testing.T) {
 		t.Fatalf("expected both snapshots to be validated before forwarding: %s", stderr.String())
 	}
 }
+
+func TestValidateTelemetryRelayFreshnessRejectsStaleAndFutureMetrics(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	observations := []model.Observation{{Metric: model.Metric{Name: "system.memory.used_bytes"}, ObservedAt: now.Add(-time.Minute)}}
+	if err := validateTelemetryRelayFreshness(observations, now); err != nil {
+		t.Fatalf("fresh metric rejected: %v", err)
+	}
+	observations[0].ObservedAt = now.Add(-relay.NodeBatchMaxAge - time.Second)
+	if err := validateTelemetryRelayFreshness(observations, now); err == nil {
+		t.Fatal("stale metric was accepted for Relay forwarding")
+	}
+	observations[0].ObservedAt = now.Add(relay.NodeBatchMaxFutureSkew + time.Second)
+	if err := validateTelemetryRelayFreshness(observations, now); err == nil {
+		t.Fatal("future metric was accepted for Relay forwarding")
+	}
+}
+
+func TestImportSOPTRAZTelemetryKeepsStaleSnapshotLocalAndDoesNotForward(t *testing.T) {
+	token, tokenPath := writeTelemetryNodeToken(t)
+	server, capture, caPath := newTelemetryRelayTestServer(t, token)
+
+	staleAt := time.Now().UTC().Add(-relay.NodeBatchMaxAge - time.Minute).Truncate(time.Second).Format(time.RFC3339)
+	staleSnapshot := strings.ReplaceAll(cliTelemetrySnapshot, "2026-12-19T12:00:00Z", staleAt)
+	path := filepath.Join(t.TempDir(), "stale-telemetry.json")
+	if err := os.WriteFile(path, []byte(staleSnapshot), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr strings.Builder
+	code := run([]string{
+		"import-soptraz-telemetry",
+		"--relay-url", server.URL,
+		"--relay-token-file", tokenPath,
+		"--relay-ca-bundle", caPath,
+		path, "device-forward", "linux", "amd64",
+	}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("run() = %d, want stale Relay forwarding failure; stderr=%s", code, stderr.String())
+	}
+	var observations []model.Observation
+	if err := json.Unmarshal([]byte(stdout.String()), &observations); err != nil {
+		t.Fatalf("local import output should remain available: %v", err)
+	}
+	if len(observations) != soptraz.TelemetryV1MetricCount {
+		t.Fatalf("local observations = %d, want %d", len(observations), soptraz.TelemetryV1MetricCount)
+	}
+	if got := len(capture.snapshot()); got != 0 {
+		t.Fatalf("stale snapshot generated %d Relay requests, want 0", got)
+	}
+	if !strings.Contains(stderr.String(), "Relay forwarding skipped") {
+		t.Fatalf("missing stale-snapshot explanation: %s", stderr.String())
+	}
+}
