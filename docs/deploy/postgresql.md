@@ -34,6 +34,35 @@ A failed statement rolls back the schema changes and version record together. Th
 
 Run migrations with a dedicated database owner/migration identity using SIGNAL_MIGRATOR_DATABASE_URL. The production Relay role used by SIGNAL_DATABASE_URL must be a separate non-owner role without SUPERUSER or BYPASSRLS. Do not run the application as the migration/schema-owner role.
 
+### Runtime database grants
+
+Create the runtime identity separately after applying migrations. The following is the minimum table access required by the current transactional ingest path; it does not grant administrative provisioning, history reads, retention or schema changes:
+
+```sql
+CREATE ROLE signal_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT CONNECT ON DATABASE signal TO signal_runtime;
+GRANT USAGE ON SCHEMA signal TO signal_runtime;
+
+GRANT SELECT ON signal.schema_migrations,
+                signal.node_credentials,
+                signal.devices,
+                signal.teams,
+                signal.node_replay_state,
+                signal.node_ingest_batches,
+                signal.node_latest_observations
+TO signal_runtime;
+
+GRANT INSERT ON signal.node_ingest_batches,
+                signal.node_observation_history
+TO signal_runtime;
+
+GRANT INSERT, UPDATE ON signal.node_replay_state,
+                        signal.node_latest_observations
+TO signal_runtime;
+```
+
+The role intentionally has no UPDATE permission on `node_credentials`, no DELETE permission on telemetry tables, and no CREATE/ALTER/DDL permission. PostgreSQL RLS remains mandatory even when these grants are installed. Review and narrow grants again when a history read API or administration surface is added. Do not reuse this runtime role as the migration identity.
+
 ## Tenant isolation contract
 
 Tenant-owned tables enable and force PostgreSQL Row-Level Security. Each tenant transaction must set its own tenant identity inside that transaction before accessing data:
@@ -61,4 +90,4 @@ Retention is represented by an explicit tenant policy. Historical read endpoints
 
 ## Operational gates
 
-PostgreSQL mode now uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The CLI does not yet create tenants, teams, devices or credentials in PostgreSQL, so these must be provisioned through a controlled administrator workflow before a Node can authenticate. The PostgreSQL PhoneBox publisher is also not enabled yet. Before production fleet use, Signal still needs tenant/team/device provisioning and credential rotation/revocation commands, bounded and paginated historical read APIs, retention enforcement, least-privilege runtime grants for the full read path, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
+PostgreSQL mode now uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The service uses SIGNAL_DATABASE_URL and must have the runtime grants above. The CLI does not yet create tenants, teams, devices or credentials in PostgreSQL, so these must be provisioned through a controlled administrator workflow before a Node can authenticate. The PostgreSQL PhoneBox publisher is also not enabled yet. Before production fleet use, Signal still needs tenant/team/device provisioning and credential rotation/revocation commands, bounded and paginated historical read APIs, retention enforcement, least-privilege runtime grants for the full read path, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
