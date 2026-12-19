@@ -115,6 +115,22 @@ func (s *PostgresRelayStore) AcceptAuthenticated(ctx context.Context, token, exp
 	return nil
 }
 
+
+const postgresNodeCredentialLockSeed = int64(0x5349474e414c)
+
+func lockPostgresNodeCredential(ctx context.Context, tx *sql.Tx, tenantID, deviceID string) error {
+	if tx == nil || tenantID == "" || deviceID == "" {
+		return errors.New("tenant and device are required for credential lifecycle lock")
+	}
+	// A 64-bit advisory key is namespaced by the trusted server-side tenant and
+	// device identifiers. Hash collisions only serialize unrelated devices;
+	// they cannot grant access or weaken replay validation.
+	_, err := tx.ExecContext(ctx,
+		"SELECT pg_advisory_xact_lock(hashtextextended($1, $2))",
+		tenantID+":"+deviceID, postgresNodeCredentialLockSeed)
+	return err
+}
+
 func postgresCredentialHash(token string) ([]byte, string, error) {
 	if err := ValidateNodeCredentialToken(token); err != nil {
 		return nil, "", ErrInvalidNodeCredential
@@ -172,18 +188,22 @@ func acceptPostgresNodeBatch(ctx context.Context, tx *sql.Tx, tokenHash []byte, 
 		return fmt.Errorf("%w: scope tenant transaction: %v", ErrRelayStatePersistence, err)
 	}
 
-	// Re-read and lock the credential after tenant scope is known. Rotation
-	// and revocation update this row, ordering them against every accepted batch.
+	// Serialize every ingest and credential lifecycle change for this
+	// tenant/device without granting the Relay role UPDATE on credentials.
+	// Provision/rotate/revoke operations must acquire this same transaction lock.
+	if err := lockPostgresNodeCredential(ctx, tx, tenantID, deviceID); err != nil {
+		return fmt.Errorf("%w: lock Node credential lifecycle: %v", ErrRelayStatePersistence, err)
+	}
 	var lockedHash []byte
 	var lockedGeneration int64
 	var revokedAt sql.NullTime
-	err = tx.QueryRowContext(ctx, "SELECT token_hash, generation, revoked_at FROM signal.node_credentials WHERE tenant_id = $1::uuid AND device_id = $2 FOR UPDATE", tenantID, deviceID).
+	err = tx.QueryRowContext(ctx, "SELECT token_hash, generation, revoked_at FROM signal.node_credentials WHERE tenant_id = $1::uuid AND device_id = $2", tenantID, deviceID).
 		Scan(&lockedHash, &lockedGeneration, &revokedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrInvalidNodeCredential
 	}
 	if err != nil {
-		return fmt.Errorf("%w: lock Node credential: %v", ErrRelayStatePersistence, err)
+		return fmt.Errorf("%w: revalidate Node credential: %v", ErrRelayStatePersistence, err)
 	}
 	if revokedAt.Valid || lockedGeneration != firstGeneration || subtle.ConstantTimeCompare(lockedHash, tokenHash) != 1 {
 		return ErrInvalidNodeCredential
