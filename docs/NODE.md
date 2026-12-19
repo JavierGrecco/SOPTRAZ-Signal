@@ -6,10 +6,11 @@ This is the runnable Node path. `watch-phonebox` polls the local PhoneBox Agent 
 
 - Go 1.27.4.
 - PhoneBox Agent running on the same computer, listening on loopback.
-- The initial compatibility allow-list is exactly PhoneBox Agent 0.11.7. This version has been source-inspected, but a live 0.11.7 end-to-end run and sanitized fixture are still outstanding.
+- The explicit compatibility allow-list is exactly PhoneBox Agent 0.11.7. It has been source-inspected but not live-certified. PhoneBox Agent 0.11.8 was released on 2026-12-19 and is not yet admitted by Signal pending installed-Agent tests and sanitized fixtures.
+- On Windows/Linux Agent 0.11.8, local requests from another OS account are refused. The Node/companion must run as the same OS user as PhoneBox Agent; do not use a separate Relay service account to read or push to the local Agent.
 - An opaque device identifier assigned by the operator.
 
-The PhoneBox adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list. PhoneBox uses the port saved in its local settings (8765 by default); Signal does not read PhoneBox config.json. When the saved port is custom, pass the same value with `--port`.
+The PhoneBox adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list. This is the local collector path; the long-running per-host history companion is still planned in [issue #31](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/31). PhoneBox uses the port saved in its local settings (8765 by default); Signal does not read PhoneBox config.json. When the saved port is custom, pass the same value with `--port`.
 
 ## Run one frame
 
@@ -111,7 +112,7 @@ This runs both processes on the measured computer; Signal does not spawn SOPTRAZ
 
 ## One-shot local fleet publish
 
-With PhoneBox Agent 0.11.7 running on the same computer and a SOPTRAZ report generated separately, run:
+With a PhoneBox Agent version explicitly allow-listed by Signal running on the same computer and a SOPTRAZ report generated separately, run:
 
     go run ./cmd/signal publish-fleet --device-id workstation-01 --pc-check-report ./pc-check.json
 
@@ -127,7 +128,7 @@ Stdout is newline-delimited JSON. Each line is one complete JSON array of the cu
 
 Each successful poll replaces the latest value for the corresponding device, product, adapter and metric key. The store validates a batch before applying any part of it, rejects older samples, returns deterministic sorted snapshots and is capped at 256 observations.
 
-The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current `main` branch includes the one-shot single-host fleet summary, local PhoneBox push, opt-in HTTPS Relay sender, TLS ingest, a durable latest-snapshot outbox and an opt-in PostgreSQL backend for shared transactional ingest and device history. Physical multi-machine deployment, multi-Relay concurrency certification, operator/team authorization, backup/restore and live PhoneBox compatibility validation remain pending.
+The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current `main` branch includes the one-shot single-host fleet summary, local PhoneBox push, opt-in HTTPS Relay sender, TLS ingest, a durable latest-snapshot outbox and an opt-in PostgreSQL backend for shared transactional ingest and device history. The planned PhoneBox-first per-host history companion is tracked in [issue #31](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/31). Physical multi-machine deployment, multi-Relay concurrency certification, operator/team authorization, backup/restore and live PhoneBox compatibility validation remain pending.
 
 ## Data and safety boundaries
 
