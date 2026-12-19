@@ -99,3 +99,28 @@ func TestNewTLSRelayServerRejectsWeakPrivateKeyPermissionsOnUnix(t *testing.T) {
 		t.Fatal("NewTLSRelayServer() accepted a group/world-readable private key")
 	}
 }
+
+func TestNewTLSRelayServerRejectsSymlinkedCertificateAndKey(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated Windows privileges")
+	}
+	cert, key := writeTLSKeyPairForTest(t)
+	root := t.TempDir()
+	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+
+	certLink := filepath.Join(root, "certificate-link.pem")
+	if err := os.Symlink(cert, certLink); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := NewTLSRelayServer("127.0.0.1:8443", certLink, key, handler); err == nil {
+		t.Fatal("NewTLSRelayServer() accepted a symlinked certificate")
+	}
+
+	keyLink := filepath.Join(root, "private-key-link.pem")
+	if err := os.Symlink(key, keyLink); err != nil {
+		t.Skipf("private-key symlink unavailable: %v", err)
+	}
+	if _, err := NewTLSRelayServer("127.0.0.1:8443", cert, keyLink, handler); err == nil {
+		t.Fatal("NewTLSRelayServer() accepted a symlinked private key")
+	}
+}
