@@ -31,6 +31,34 @@ Optional flags:
 - --interval: poll interval (default 30s).
 - --once: collect a single frame and exit.
 
+## Optional HTTPS Relay forwarding
+
+Remote transmission is disabled by default. To enable it, the operator must provision a per-node credential and explicitly provide the HTTPS Relay origin and token file.
+
+On the Relay host, stop `relay serve` first because it holds the credential-store lock. Create a private token file from the one-time enrollment JSON:
+
+```sh
+umask 077
+go run ./cmd/signal relay credential enroll --state-file ./relay/credentials.json --device-id workstation-01 > ./workstation-01.credential.json
+```
+
+Start `relay serve` with a certificate whose SAN matches the Relay DNS name or IP. The listener defaults to loopback; a remote interface requires an explicit `--listen` and `--allow-remote`, plus a firewall rule and certificate trust setup.
+
+On the Node, use the enrollment file and the Relay CA bundle when the certificate is signed by a private CA:
+
+```sh
+go run ./cmd/signal watch-phonebox \
+  --device-id workstation-01 \
+  --interval 30s \
+  --relay-url https://relay.example:8443 \
+  --relay-token-file ./workstation-01.credential.json \
+  --relay-ca-bundle ./relay-ca.pem
+```
+
+For a publicly trusted certificate, omit `--relay-ca-bundle`. The sender checks the certificate and hostname against system roots (plus the optional CA bundle), disables HTTP proxies and redirects, sends the bearer token only in the Authorization header, and checks the Relay ACK's device ID and sequence. The token file must be a regular non-symlink file; on Unix it must not be group/world accessible (use mode 0600), and on Windows protect it with filesystem ACLs. The enrollment JSON's `deviceId` must match `--device-id`.
+
+The Node continues to emit local NDJSON while forwarding. Collection/write errors go to stderr. A transient Relay failure is retried briefly; in continuous mode the next polling cycle tries the current snapshot again. There is no persistent offline queue or historical replay across process restarts, so samples collected while disconnected are not retained as a backlog. A one-shot `--once` run exits non-zero after a send failure, but the local NDJSON frame has already been written.
+
 ## One-shot local fleet publish
 
 With PhoneBox Agent 0.11.7 running on the same computer and a SOPTRAZ report generated separately, run:
