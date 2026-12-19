@@ -94,6 +94,8 @@ go run ./cmd/signal import-pc-check path/to/pc-check.json device-id-01
 # Versioned read-only Field telemetry v1: one snapshot or a completed bounded NDJSON file:
 go run ./cmd/signal import-soptraz-telemetry path/to/telemetry-snapshot.json device-id-01 linux amd64
 go run ./cmd/signal import-soptraz-telemetry --ndjson path/to/telemetry.ndjson device-id-01 linux amd64
+# Live Field telemetry bridge; Signal consumes NDJSON from stdin:
+soptraz telemetry watch --interval 10s --format ndjson | go run ./cmd/signal watch-soptraz-telemetry --relay-url https://relay.example:8443 --relay-token-file ./node-device-id-01.credential.json --relay-ca-bundle ./relay-ca.pem device-id-01 linux amd64
 go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --once
 go run ./cmd/signal publish-fleet --device-id device-id-01 --pc-check-report path/to/pc-check.json
 
@@ -110,7 +112,7 @@ go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --rel
 # Stop relay serve before local credential list/rotate/revoke commands; restart it afterwards.
 ```
 
-The Field exporter proposed in SOPTRAZ PR #151 and the importer proposed in Signal PR #19 are development-branch features until both PRs are merged and released; see [the Field telemetry runbook](docs/SOPTRAZ_TELEMETRY.md) for the complete bounded import and optional Relay-forwarding procedure.
+The Field exporter proposed in SOPTRAZ PR #151 and the import/streaming adapters proposed in Signal PR #19 are development-branch features until both PRs are merged and released; see [the Field telemetry runbook](docs/SOPTRAZ_TELEMETRY.md) for finite imports and [the Node guide](docs/NODE.md) for the live stdin-to-Relay bridge. The streaming command forwards every validated fresh snapshot, but does not retain an offline queue or time-series history.
 
 Credential enrollment/rotation prints the newly issued bearer token once to standard output. Capture it through a protected file or secret manager; it is not recoverable from the credential file. The Node sender has no persistent offline queue: it retries transient failures briefly and retries on the next successful polling cycle. Do not paste it into tickets, logs or chat. Stop `relay serve` before running credential administration commands because the server holds the credential-store lock; restart it afterwards. The commands are local administration only and do not start a Relay listener.
 
