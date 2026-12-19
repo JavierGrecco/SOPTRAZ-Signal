@@ -187,7 +187,7 @@ func (s *FileCredentialStore) load() error {
 	}
 	seenHashes := make(map[string]string, len(state.Credentials))
 	for index, record := range state.Credentials {
-		if err := requireBatchField(fmt.Sprintf("credentials[%d].deviceId", index), record.DeviceID, 128); err != nil {
+		if err := validateRelayDeviceID(record.DeviceID); err != nil {
 			return err
 		}
 		if len(record.TokenHash) != sha256.Size*2 {
@@ -222,7 +222,7 @@ func (s *FileCredentialStore) Enroll(deviceID string, now time.Time) (string, er
 	if s == nil {
 		return "", errors.New("credential store is required")
 	}
-	if err := requireBatchField("deviceId", deviceID, 128); err != nil {
+	if err := validateRelayDeviceID(deviceID); err != nil {
 		return "", err
 	}
 	if now.IsZero() {
