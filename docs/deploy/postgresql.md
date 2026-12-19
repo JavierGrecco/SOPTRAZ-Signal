@@ -86,6 +86,18 @@ GRANT INSERT ON signal.audit_events TO signal_admin;
 
 Set its login secret through a protected secret-management process (for example, an interactive `psql \\password signal_admin` prompt). Do not store a plaintext password in SQL files or shell history. This role can administer tenant identity and device credentials, but it has no grants on observation history, ingest batches, replay state or latest telemetry. Treat its DSN as an offline operator credential, use it only for one-off commands, and keep its output in a protected terminal because device enrollment/rotation prints a bearer token once.
 
+Example bootstrap sequence:
+
+```sh
+export SIGNAL_ADMIN_DATABASE_URL='postgres://signal_admin:REDACTED@localhost:5432/signal?sslmode=disable'
+
+signal relay admin tenant create --slug example-org --display-name "Example Organization" --retention-days 90
+signal relay admin team create --tenant-id <tenant-uuid> --slug operations --display-name "Operations"
+signal relay admin device enroll --tenant-id <tenant-uuid> --team-id <team-uuid> --device-id workstation-01 --platform windows --architecture amd64
+```
+
+The enrollment response prints the bearer credential once; place it in the Node's protected token file/secret manager. Do not paste it into issues, chat, shell history or logs. To replace or invalidate a device token, use `signal relay admin credential rotate` or `revoke`. Use `list` to inspect generation and revocation metadata; it never returns token material. The old file-store `signal relay credential` commands remain separate and are not used by PostgreSQL mode.
+
 ## Tenant isolation contract
 
 Tenant-owned tables enable and force PostgreSQL Row-Level Security. Each tenant transaction must set its own tenant identity inside that transaction before accessing data:
