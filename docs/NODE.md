@@ -93,7 +93,21 @@ For a publicly trusted Relay certificate, omit `--relay-ca-bundle`. Without both
 
 The device ID, platform and architecture are explicit positional arguments and must describe the source computer that produced the snapshot, not a different machine that happens to run the importer. Do not infer or reuse identity labels without checking your asset inventory.
 
-For an NDJSON file, Signal validates the complete bounded stream first (maximum 2 MiB and 256 records), preserves every sample locally, and forwards only its final complete snapshot because Relay stores latest state rather than time-series history. Forwarding requires every metric to be fresh (no more than 5 minutes old and no more than 30 seconds in the future). If the final sample is stale or future-dated, local output is still written, Relay forwarding is skipped and the command exits non-zero. This importer reads a finite file or stdin; it is not a long-running bridge that tails `telemetry watch`, keeps history or queues data across restarts.
+For an NDJSON file, `import-soptraz-telemetry --ndjson` validates the complete bounded stream first (maximum 2 MiB and 256 records), preserves every sample locally, and forwards only its final complete snapshot because Relay stores latest state rather than time-series history. Forwarding requires every metric to be fresh (no more than 5 minutes old and no more than 30 seconds in the future). If the final sample is stale or future-dated, local output is still written, Relay forwarding is skipped and the command exits non-zero. This finite-file importer does not tail a live process.
+
+For continuous telemetry, pipe the Field watch process into the separate streaming command:
+
+```sh
+set -o pipefail
+soptraz telemetry watch --interval 10s --format ndjson |
+  signal watch-soptraz-telemetry \\
+    --relay-url https://relay.example.internal:8443 \\
+    --relay-token-file ./workstation-01.credential.json \\
+    --relay-ca-bundle ./relay-ca.pem \\
+    workstation-01 linux amd64
+```
+
+This runs both processes on the measured computer; Signal does not spawn SOPTRAZ. The streaming command validates and emits each complete source snapshot locally, then sends that snapshot as its own Relay batch with an increasing sequence in one Node session. The same per-device token, verified TLS and 5-minute/30-second freshness limits apply. It paces forwarding to at most one batch per second, comfortably below the Relay's default rate limit. Stop the pipeline with Ctrl+C. A transport failure after bounded retries stops the stream; there is no persistent offline queue or replay after restart. Relay retains only each metric's latest value, not a time-series history.
 
 ## One-shot local fleet publish
 
