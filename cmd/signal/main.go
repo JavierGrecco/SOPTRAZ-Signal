@@ -115,11 +115,50 @@ func runRelay(args []string, stdout, stderr io.Writer) int {
 		return runRelayCredential(args[1:], stdout, stderr)
 	case "serve":
 		return runRelayServe(args[1:], stdout, stderr)
+	case "migrate-postgres":
+		return runRelayMigratePostgres(args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown relay command: %s\n", args[0])
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay <credential|serve> ...")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <credential|serve|migrate-postgres> ...")
 		return 2
 	}
+}
+
+func runRelayMigratePostgres(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("relay migrate-postgres", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL (prefer SIGNAL_DATABASE_URL environment variable)")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		_, _ = fmt.Fprintln(stderr, "relay migrate-postgres does not accept positional arguments")
+		return 2
+	}
+
+	connectionURL := strings.TrimSpace(*databaseURL)
+	if connectionURL == "" {
+		connectionURL = strings.TrimSpace(os.Getenv("SIGNAL_DATABASE_URL"))
+	}
+	if connectionURL == "" {
+		_, _ = fmt.Fprintln(stderr, "PostgreSQL URL is required; set SIGNAL_DATABASE_URL or use --database-url")
+		return 2
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	db, err := relay.OpenPostgresDatabase(ctx, connectionURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "connect to PostgreSQL: %v\n", err)
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+	if err := relay.ApplyPostgresMigrations(ctx, db); err != nil {
+		_, _ = fmt.Fprintf(stderr, "apply PostgreSQL Relay migrations: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "PostgreSQL Relay schema is current (version %d).\n", relay.PostgresSchemaVersion)
+	return 0
 }
 
 func runRelayServe(args []string, stdout, stderr io.Writer) int {
@@ -635,6 +674,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
+	_, _ = fmt.Fprintln(w, "  signal relay migrate-postgres (uses SIGNAL_DATABASE_URL; remote URLs require sslmode=verify-full)")
 	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem> [--allow-remote] [--phonebox-publish]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
@@ -650,6 +690,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
 	_, _ = fmt.Fprintln(w, "and publishes one bounded summary to the local PhoneBox Agent.")
 	_, _ = fmt.Fprintln(w, "relay credential manages local per-node credentials; enroll/rotate prints the token once.")
+	_, _ = fmt.Fprintln(w, "relay migrate-postgres applies the embedded Signal schema transactionally; it does not start a PostgreSQL-backed ingest server.")
 	_, _ = fmt.Fprintln(w, "relay serve starts the TLS-only Node observation ingress; optional --phonebox-publish sends the derived fleet summary to a PhoneBox Agent on loopback.")
 	_, _ = fmt.Fprintln(w, "PhoneBox publication is disabled by default and never uses a PhoneBox webhook key.")
 }
