@@ -52,7 +52,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Derive read-only online/stale/offline/unknown status from Relay receive time; preserve missing metrics as unknown/null and never convert them to zero.
 - [x] Aggregate up to 500 device snapshots into a sorted, bounded in-process fleet summary; duplicate/ambiguous metric names fail closed.
 - [x] Publish the derived fleet summary only to a loopback PhoneBox Agent on the Relay host, opt-in and refreshed at a bounded interval with fixed push key/TTL.
-- [ ] Add a Relay-owned fleet inventory so enrolled-but-never-seen devices can be represented as unknown.
+- [x] Join the local credential registry with Relay latest state so active enrolled-but-never-seen devices appear as unknown/null; exclude revoked credentials from the current fleet projection.
 - [x] Keep PhoneBox output on loopback at the Relay host.
 - [ ] Add production backup/restore, incident-response and service-management procedures after selecting the production state backend.
 
