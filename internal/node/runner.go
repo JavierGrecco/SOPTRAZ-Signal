@@ -22,9 +22,14 @@ type Collector interface {
 	Collect(context.Context) ([]model.Observation, error)
 }
 
+type FrameSender interface {
+	Send(context.Context, []model.Observation) error
+}
+
 type Runner struct {
 	Source      Collector
 	Store       *Store
+	Sender      FrameSender
 	Interval    time.Duration
 	Output      io.Writer
 	ErrorOutput io.Writer
@@ -82,8 +87,14 @@ func (r Runner) poll(ctx context.Context) error {
 	if err := r.Store.Apply(observations); err != nil {
 		return fmt.Errorf("update local state: %w", err)
 	}
-	if err := json.NewEncoder(r.Output).Encode(r.Store.Snapshot()); err != nil {
+	snapshot := r.Store.Snapshot()
+	if err := json.NewEncoder(r.Output).Encode(snapshot); err != nil {
 		return fmt.Errorf("%w: %v", ErrFrameWrite, err)
+	}
+	if r.Sender != nil {
+		if err := r.Sender.Send(ctx, snapshot); err != nil {
+			return fmt.Errorf("send observations to Relay: %w", err)
+		}
 	}
 	return nil
 }
