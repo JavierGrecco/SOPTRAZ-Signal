@@ -62,12 +62,13 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 
 - [ ] Implement or adopt a stable SOPTRAZ read-only telemetry export, preferably reusing Field collectors.
 - [x] Consume `soptraz.telemetry.v1` snapshot and bounded NDJSON output without coupling to SOPTRAZ internal Go packages; explicit local importer validates and emits `signal.observation.v1` records.
-- [x] Add explicit per-device verified-HTTPS Relay forwarding for an imported telemetry snapshot; NDJSON validates/emits all records locally and sends one newest complete snapshot to the Relay latest-state store.
+- [x] Add explicit per-device verified-HTTPS Relay forwarding for a finite imported snapshot; the bounded NDJSON importer validates/emits all records locally and sends one newest complete snapshot to the Relay latest-state store.
+- [x] Add a live stdin NDJSON bridge that validates one bounded record at a time and forwards every fresh snapshot as its own per-device Relay batch with one session and increasing sequence.
 - [x] Enforce platform-specific export semantics: Linux-only process-count and uptime metrics must be `unsupported` on Windows/macOS and cannot be marked unsupported on Linux.
 - [ ] Align before/after baseline sessions and repeatable workload windows.
 - [ ] Expand evidence correlation only when measurements are comparable.
 
-The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements the consumer on this development branch with `signal import-soptraz-telemetry [--ndjson] [--relay-url ... --relay-token-file ...] <file|-> <device-id> <platform> <architecture>`. It is an explicit one-shot import; Relay forwarding requires opt-in credentials and verified HTTPS, and NDJSON sends only its latest complete snapshot because Relay is a latest-state store, not a time-series archive. It is not a continuously running telemetry service. Upstream export availability and cross-platform metric equivalence remain pending.
+The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements two consumer paths on this development branch: `signal import-soptraz-telemetry` is a finite one-shot import (for NDJSON files, Relay receives only the latest complete snapshot), while `signal watch-soptraz-telemetry` consumes the live Field NDJSON pipe and forwards every validated fresh snapshot as an independent Relay batch. Both paths require explicit per-device credentials and verified HTTPS to send; the live bridge keeps bounded per-record memory and one session/sequence per process but has no persistent offline queue. The exporter/importer are still proposed PRs, not released stable binaries.
 
 ## M4 — Community release
 
