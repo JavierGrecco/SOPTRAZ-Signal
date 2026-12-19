@@ -163,7 +163,7 @@ func (s *PostgresRetentionStore) PurgeTenant(
 					WHERE h.tenant_id = $1::uuid
 				  AND h.device_id = $2
 				  AND h.history_id = e.history_id
-				RETURNING h.batch_id
+				RETURNING h.history_id, h.batch_id
 				),
 				candidate_batches AS (
 					SELECT DISTINCT batch_id FROM deleted_history
@@ -179,6 +179,10 @@ func (s *PostgresRetentionStore) PurgeTenant(
 					WHERE h.tenant_id = $1::uuid
 					  AND h.device_id = $2
 					  AND h.batch_id = b.batch_id
+						AND NOT EXISTS (
+							SELECT 1 FROM deleted_history d
+							WHERE d.history_id = h.history_id
+						)
 				  )
 				RETURNING b.batch_id
 				)
