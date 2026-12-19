@@ -127,21 +127,17 @@ func runRelay(args []string, stdout, stderr io.Writer) int {
 func runRelayMigratePostgres(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("relay migrate-postgres", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	databaseURL := flags.String("database-url", "", "PostgreSQL URL (prefer SIGNAL_DATABASE_URL environment variable)")
-	if err := flags.Parse(args); err != nil {
+if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if flags.NArg() != 0 {
-		_, _ = fmt.Fprintln(stderr, "relay migrate-postgres does not accept positional arguments")
+	if flags.NArg() != 0 || flags.NFlag() != 0 {
+		_, _ = fmt.Fprintln(stderr, "relay migrate-postgres takes no arguments; set SIGNAL_DATABASE_URL in the service environment")
 		return 2
 	}
 
-	connectionURL := strings.TrimSpace(*databaseURL)
+	connectionURL := strings.TrimSpace(os.Getenv("SIGNAL_DATABASE_URL"))
 	if connectionURL == "" {
-		connectionURL = strings.TrimSpace(os.Getenv("SIGNAL_DATABASE_URL"))
-	}
-	if connectionURL == "" {
-		_, _ = fmt.Fprintln(stderr, "PostgreSQL URL is required; set SIGNAL_DATABASE_URL or use --database-url")
+		_, _ = fmt.Fprintln(stderr, "PostgreSQL URL is required; set SIGNAL_DATABASE_URL in the service environment")
 		return 2
 	}
 
