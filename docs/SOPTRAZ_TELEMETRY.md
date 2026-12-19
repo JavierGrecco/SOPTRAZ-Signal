@@ -56,7 +56,7 @@ Every one of the 11 v1 metrics becomes one host-scoped Signal observation. The a
 
 The source-wide collection status maps to observation coverage: `ok` becomes complete, `partial` becomes partial and `unavailable` becomes unknown. All observations declare SOPTRAZ Field telemetry provenance and retain an unknown independence group; metrics from one snapshot are not treated as independent corroboration.
 
-On Windows and macOS, the current upstream v1 exporter marks Linux-only process-count and uptime metrics as unsupported. They remain null observations. CPU core counts describe topology, not CPU utilization. A single snapshot does not establish sustained resource pressure.
+The adapter cross-checks those semantics against the explicitly supplied platform: Windows/macOS snapshots must mark `system.process.count` and `system.uptime_seconds` as `unsupported`; Linux snapshots must not mark those metrics `unsupported` (they may still be `unavailable` when collection fails). Other metrics cannot claim platform `unsupported` in this v1 exporter. These values remain null observations. CPU core counts describe topology, not CPU utilization. A single snapshot does not establish sustained resource pressure.
 
 ## Operational boundaries
 
