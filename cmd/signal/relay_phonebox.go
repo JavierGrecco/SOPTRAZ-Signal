@@ -22,6 +22,34 @@ type relayFleetSummarySource interface {
 	FleetSummary(time.Time, relay.FleetFreshnessPolicy) (model.FleetSummary, error)
 }
 
+
+type relayCredentialInventorySource interface {
+	List() ([]relay.CredentialInfo, error)
+}
+
+type relayFleetInventorySummarySource interface {
+	FleetSummaryWithInventory(time.Time, relay.FleetFreshnessPolicy, []relay.CredentialInfo) (model.FleetSummary, error)
+}
+
+type relayCredentialBackedFleetSource struct {
+	state       relayFleetInventorySummarySource
+	credentials relayCredentialInventorySource
+}
+
+func (s relayCredentialBackedFleetSource) FleetSummary(
+	generatedAt time.Time,
+	policy relay.FleetFreshnessPolicy,
+) (model.FleetSummary, error) {
+	if s.state == nil || s.credentials == nil {
+		return model.FleetSummary{}, errors.New("Relay state and credential inventory are required")
+	}
+	inventory, err := s.credentials.List()
+	if err != nil {
+		return model.FleetSummary{}, fmt.Errorf("read Relay credential inventory: %w", err)
+	}
+	return s.state.FleetSummaryWithInventory(generatedAt, policy, inventory)
+}
+
 type relayFleetSummaryPublisher interface {
 	PushFleet(context.Context, model.FleetSummary) error
 }
