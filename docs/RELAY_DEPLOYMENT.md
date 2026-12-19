@@ -86,7 +86,32 @@ For a publicly trusted server certificate, omit `--relay-ca-bundle`. The Relay U
 
 Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-file` are supplied. The local NDJSON frame is still written before forwarding. Continuous mode retries transient failures briefly and then tries the current snapshot at the next poll; there is no persistent offline queue or historical backlog across restarts.
 
-## 5. Verify the deployment
+## 5. Optional local PhoneBox fleet output
+
+To show the derived fleet summary in a PhoneBox Agent installed on the Relay host, enable the publisher explicitly when starting the Relay:
+
+```sh
+signal relay serve \\
+  --listen 0.0.0.0:8443 \\
+  --allow-remote \\
+  --credential-file /var/lib/signal-relay/credentials.json \\
+  --state-file /var/lib/signal-relay/relay-state.json \\
+  --tls-cert /etc/signal-relay/tls/relay-chain.pem \\
+  --tls-key /etc/signal-relay/tls/relay-key.pem \\
+  --phonebox-publish \\
+  --phonebox-port 8765 \\
+  --phonebox-publish-interval 30s
+```
+
+The PhoneBox output client always connects to IPv4 loopback on the Relay host. The default port is 8765; only a locally configured Agent port may be selected, and browser-blocked ports are rejected. Publication is disabled unless `--phonebox-publish` is present. The interval is bounded from 10 seconds to 1 minute (30 seconds by default), shorter than the fixed 90-second push TTL.
+
+The Relay publishes once at startup and refreshes on each interval, even when Nodes stop sending. This lets the derived online/stale/offline status age forward without a new Node batch. Only the latest bounded `signal.fleet.v1` summary is sent to the exact `soptraz.signal.fleet` push key. The publisher does not use a webhook key, add a Node-facing endpoint or send fleet state to a remote PhoneBox.
+
+A failed PhoneBox request is logged to stderr and retried at the next interval using the latest Relay snapshot; there is no queue of historical summaries. Keep the PhoneBox Agent on the Relay host and ensure the widget is installed separately. Agent 0.11.7 live compatibility remains unverified; a successful HTTP push in a local test is not an end-to-end PhoneBox/widget certification.
+
+The summary includes devices that have delivered at least one Node batch. A credential enrolled but never seen by the Relay is not yet represented; an inventory registry is still needed for that case.
+
+## 6. Verify the deployment
 
 Start one Node and confirm that its local command continues to emit NDJSON and that the sender reports no Relay error. Repeat with a second Node using a different device ID, token file and the same Relay URL/CA.
 
@@ -108,7 +133,7 @@ signal relay credential list --state-file /var/lib/signal-relay/credentials.json
 
 The list command returns device IDs, generations and timestamps, not bearer tokens.
 
-## 6. Rotate or revoke a Node credential
+## 7. Rotate or revoke a Node credential
 
 Rotation is an immediate replacement: when the new verifier is persisted, the previous token becomes invalid. There is no overlapping-token grace period. Plan a short interruption for that Node.
 
@@ -145,7 +170,7 @@ The end-to-end regression test `TestNodeCredentialRotationAndRevocationAcrossTLS
 go test ./internal/relay -run TestNodeCredentialRotationAndRevocationAcrossTLSRestarts -count=1
 ```
 
-## 7. Rotate the TLS server certificate or CA
+## 8. Rotate the TLS server certificate or CA
 
 For a renewed server certificate signed by the same trusted CA:
 
@@ -163,7 +188,7 @@ For a CA change, use an overlap:
 
 The Node trust bundle is additive to system roots. Keep private CA keys under the CA operator's control; only CA certificates belong in the Node trust bundle. Do not distribute the Relay private key to Nodes.
 
-## 8. Operational boundaries
+## 9. Operational boundaries
 
 - Keep the Relay credential registry and observation state private and backed up according to the pilot's data-retention policy. State contains telemetry and replay positions; credentials contain verifiers and device metadata.
 - Do not share the same file paths between credential and observation state stores.
