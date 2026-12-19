@@ -84,7 +84,9 @@ signal watch-phonebox \
 
 For a publicly trusted server certificate, omit `--relay-ca-bundle`. The Relay URL must be an HTTPS origin without a path, query or embedded credentials. The Node token is sent only in the Authorization header. Redirects and environment/system HTTP proxies are disabled.
 
-Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-file` are supplied. The local NDJSON frame is still written before forwarding. Continuous mode retries transient failures briefly and then tries the current snapshot at the next poll; there is no persistent offline queue or historical backlog across restarts.
+Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-file` are supplied. The local NDJSON frame is written before forwarding. Without an outbox, continuous mode retries transient failures briefly and then tries the current snapshot at the next poll. The Signal durable-outbox work branch adds optional `--relay-outbox-file <private-path>`: each complete observation batch is persisted locally before delivery, queued in FIFO order and removed only after a valid Relay ACK. The queue survives normal Node restarts and provides at-least-once delivery, not exactly-once delivery.
+
+The outbox is local to one device and one Signal process. It is bounded to 1,024 batches / 32 MiB (1 MiB per batch), uses a private file and exclusive process lock, refuses new entries when full, and must not be shared across hosts or devices. The Node should use a dedicated queue path such as `./state/workstation-01.outbox.json` with restrictive directory permissions. The outbox does not make the Relay's credential or replay/observation stores transactional, does not provide Relay high availability, and does not create organization/tenant isolation. Old observations retain their original timestamps when replayed; downstream views must evaluate metric timestamps separately from Relay last-seen time.
 
 ### SOPTRAZ Field telemetry v1 (separate one-shot import)
 
@@ -239,7 +241,8 @@ The Node trust bundle is additive to system roots. Keep private CA keys under th
 - Keep the Relay credential registry and observation state private and backed up according to the pilot's data-retention policy. State contains telemetry and replay positions; credentials contain verifiers and device metadata.
 - Do not share the same file paths between credential and observation state stores.
 - Do not run two Relay instances against these files or use a shared network filesystem.
-- There is no persistent Node delivery queue. Gaps during outages are expected and are not backfilled.
+- The optional Signal Node outbox persists batches locally across normal process restarts. It is single-process, bounded, per-device and at-least-once; it does not backfill or make the Relay backend highly available. Without it, outages create gaps.
+- The Relay protocol currently isolates credentials and state by device ID, but has no organization/tenant identifier or tenant-scoped administrative boundary. Treat one Relay deployment as one administrative trust domain until a tenant model and authorization review are implemented.
 - A Relay restart reloads the file-backed state and credentials, but an interrupted or unclean shutdown may require lock-file inspection.
 - There is no remote enrollment, rotation or revocation endpoint, no remote command API and no automatic SOPTRAZ diagnostic execution.
 - PhoneBox Agent 0.11.7 live compatibility and two-physical-Node validation remain separate release gates.
