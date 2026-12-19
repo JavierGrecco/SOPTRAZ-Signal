@@ -111,6 +111,29 @@ func (s *PostgresRelayStore) QueryNodeHistoryContext(
 		return NodeHistoryPage{}, fmt.Errorf("%w: scope history device: %v", ErrRelayStatePersistence, err)
 	}
 
+	var historyEnabled bool
+	var retentionDays int
+	var retentionCutoff time.Time
+	err = tx.QueryRowContext(ctx,
+		"SELECT history_enabled, history_retention_days, now() - make_interval(days => history_retention_days) FROM signal.tenant_data_policies WHERE tenant_id = $1::uuid",
+		tenantID,
+	).Scan(&historyEnabled, &retentionDays, &retentionCutoff)
+	if errors.Is(err, sql.ErrNoRows) {
+		return NodeHistoryPage{}, fmt.Errorf("%w: tenant history policy is missing", ErrRelayStatePersistence)
+	}
+	if err != nil {
+		return NodeHistoryPage{}, fmt.Errorf("%w: read tenant history policy: %v", ErrRelayStatePersistence, err)
+	}
+	if !historyEnabled {
+		return NodeHistoryPage{}, ErrNodeHistoryDisabled
+	}
+	if retentionDays < 1 || retentionDays > 3650 {
+		return NodeHistoryPage{}, fmt.Errorf("%w: tenant history retention is invalid", ErrRelayStatePersistence)
+	}
+	if query.From.Before(retentionCutoff.UTC()) {
+		return NodeHistoryPage{}, ErrNodeHistoryOutsideRetention
+	}
+
 	page, err := queryPostgresNodeHistoryPage(ctx, tx, deviceID, query)
 	if err != nil {
 		return NodeHistoryPage{}, err
