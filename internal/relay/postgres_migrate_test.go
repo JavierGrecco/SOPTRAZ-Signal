@@ -189,7 +189,7 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.tenants, signal.teams, signal.tenant_data_policies, signal.devices, signal.node_credentials, signal.node_replay_state, signal.node_ingest_batches, signal.node_observation_history, signal.node_latest_observations, signal.principals, signal.role_assignments, signal.audit_events TO "+quotedRole); err != nil {
 		t.Fatalf("grant tenant data reads: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, "GRANT INSERT, UPDATE ON signal.node_credentials, signal.node_replay_state, signal.node_ingest_batches, signal.node_observation_history, signal.node_latest_observations TO "+quotedRole); err != nil {
+	if _, err := db.ExecContext(ctx, "GRANT INSERT, UPDATE ON signal.node_replay_state, signal.node_ingest_batches, signal.node_observation_history, signal.node_latest_observations TO "+quotedRole); err != nil {
 		t.Fatalf("grant transactional ingest privileges: %v", err)
 	}
 
