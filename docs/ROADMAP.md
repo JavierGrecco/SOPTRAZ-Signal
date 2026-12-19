@@ -51,8 +51,9 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [ ] Validate the Relay from Nodes running on two separate physical hosts over the intended DNS/network/firewall path.
 - [x] Derive read-only online/stale/offline/unknown status from Relay receive time; preserve missing metrics as unknown/null and never convert them to zero.
 - [x] Aggregate up to 500 device snapshots into a sorted, bounded in-process fleet summary; duplicate/ambiguous metric names fail closed.
-- [ ] Publish the derived fleet summary only to a loopback PhoneBox Agent on the Relay host.
-- [ ] Keep PhoneBox output on loopback at the Relay host.
+- [x] Publish the derived fleet summary only to a loopback PhoneBox Agent on the Relay host, opt-in and refreshed at a bounded interval with fixed push key/TTL.
+- [ ] Add a Relay-owned fleet inventory so enrolled-but-never-seen devices can be represented as unknown.
+- [x] Keep PhoneBox output on loopback at the Relay host.
 - [ ] Add production backup/restore, incident-response and service-management procedures after selecting the production state backend.
 
 **Exit criterion:** multiple Nodes publish safely to one Relay, which renders the current fleet in one central PhoneBox instance.
