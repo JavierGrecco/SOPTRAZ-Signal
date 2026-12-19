@@ -26,6 +26,26 @@ signal import-soptraz-telemetry --relay-url https://relay.example.test --relay-t
 
 For a private Relay CA, add `--relay-ca-bundle /secure/path/relay-ca.pem`. The Node token file must be a regular, non-symlink file; on Unix it must be private (mode `0600`). The command uses the existing per-device bearer credential and the Node Relay HTTPS client; it never uses PhoneBox keys. Forwarding is disabled unless `--relay-url` and `--relay-token-file` are both explicitly supplied. The importer also accepts `-` in place of the file path to read stdin. The `--ndjson` option must precede positional arguments. Output is a JSON array of validated `signal.observation.v1` records on stdout. Errors are written to stderr and no partial observation array is emitted for an invalid input. When Relay forwarding is explicitly enabled, the entire input is validated first and the JSON array is still emitted locally. A single JSON snapshot is sent as one batch. For NDJSON, every record is validated and emitted locally, but only the final (newest) complete snapshot is sent once; Signal Relay stores latest metric state and is not a time-series archive. NDJSON `generated_at` values must be monotonic. Relay forwarding also requires every metric timestamp in the newest snapshot to be no older than the Relay freshness window (5 minutes) and no more than 30 seconds in the future. A stale/future snapshot remains available in local stdout but is not forwarded.
 
+## Live streaming into Relay
+
+For a continuous Field stream, run both programs on the measured host and pipe SOPTRAZ stdout into Signal:
+
+~~~sh
+set -o pipefail
+soptraz telemetry watch --interval 10s --format ndjson |
+  signal watch-soptraz-telemetry \
+    --relay-url https://relay.example.test \
+    --relay-token-file /secure/path/device-01.token \
+    --relay-ca-bundle /secure/path/relay-ca.pem \
+    device-01 linux amd64
+~~~
+
+This is distinct from the finite `import-soptraz-telemetry --ndjson` command above. The streaming command reads stdin for an open-ended duration, validates one complete line (maximum 64 KiB) at a time, and emits one JSON-array observation batch per source snapshot. It does not accumulate the full stream in memory, impose a total-stream or record-count cap, launch SOPTRAZ, or write telemetry files.
+
+When Relay flags are supplied, every fresh source snapshot is forwarded as its own `signal.node-batch.v1` batch using one Node client session and monotonically increasing sequence. A successful Relay acknowledgement advances the sequence. The command paces sends to at most one per second; SOPTRAZ Field watch has a 10-second minimum interval. Freshness rules remain 5 minutes old / 30 seconds future. A stale sample is still emitted locally but causes the streaming command to stop without forwarding that sample. A network failure after the bounded sender retries also stops the stream; there is no persistent offline queue or delivery after process restart. Without Relay flags, this command is a local NDJSON-to-observation converter and performs no network I/O. Ctrl+C stops the pipeline.
+
+The exporter and streaming consumer are both still proposed development-branch PRs (#151 and #19); this exact pipeline is not available in stable released binaries until both are merged and released.
+
 ## Identity and platform metadata
 
 The source snapshot intentionally contains no hostname, serial number or device identifier. The importer therefore requires all asset metadata as explicit arguments:
