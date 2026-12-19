@@ -75,7 +75,7 @@ func (b NodeBatch) Validate() error {
 	if b.SchemaVersion != NodeBatchSchemaV1 {
 		return fmt.Errorf("unsupported Node batch schemaVersion %q", b.SchemaVersion)
 	}
-	if err := requireBatchField("deviceId", b.DeviceID, 128); err != nil {
+	if err := validateRelayDeviceID(b.DeviceID); err != nil {
 		return err
 	}
 	if len(b.SessionID) < minSessionIDLength || len(b.SessionID) > maxSessionIDLength {
@@ -149,6 +149,23 @@ func requireBatchField(field, value string, max int) error {
 	}
 	if len(value) > max {
 		return fmt.Errorf("%s exceeds %d characters", field, max)
+	}
+	return nil
+}
+
+// validateRelayDeviceID restricts opaque IDs to URL-path-safe ASCII characters.
+// This keeps the authenticated device ID unambiguous in the Node ingest route.
+func validateRelayDeviceID(deviceID string) error {
+	if err := requireBatchField("deviceId", deviceID, 128); err != nil {
+		return err
+	}
+	for index, char := range deviceID {
+		alphaNumeric := (char >= 'a' && char <= 'z') ||
+			(char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9')
+		if !alphaNumeric && !(index > 0 && (char == '.' || char == '_' || char == '-')) {
+			return errors.New("deviceId must start with an ASCII letter or digit and contain only letters, digits, '.', '_' or '-'")
+		}
 	}
 	return nil
 }
