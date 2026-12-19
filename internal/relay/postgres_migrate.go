@@ -93,7 +93,9 @@ func ApplyPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if db == nil {
 		return ErrPostgresDatabaseRequired
 	}
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	// READ COMMITTED ensures concurrent migrators observe the schema committed by
+	// the process that acquired the advisory lock before them.
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin PostgreSQL migration transaction: %w", err)
 	}
