@@ -95,7 +95,7 @@ func TestPublishRelayFleetSnapshotPushesDerivedStateToLoopbackPhoneBox(t *testin
 		Observations: []model.Observation{{
 			SchemaVersion: model.ObservationSchemaV1,
 			ID:            "obs-cpu",
-			Asset: model.AssetRef{DeviceID: "device-01", Platform: "linux", Architecture: "amd64"},
+			Asset:         model.AssetRef{DeviceID: "device-01", Platform: "linux", Architecture: "amd64"},
 			Producer: model.ProducerRef{
 				Product: model.ProductPhoneBox, Component: "PhoneBox Agent", Version: "0.11.7",
 				AdapterID: "phonebox-local", AdapterVersion: "0.1.0",
@@ -200,7 +200,7 @@ func TestRelayPhoneBoxPublisherPublishesImmediatelyAndStopsOnCancellation(t *tes
 	lastSeen := time.Now().UTC()
 	source := &testRelayFleetSource{summary: model.FleetSummary{
 		SchemaVersion: model.FleetSummarySchemaV1,
-		GeneratedAt: lastSeen,
+		GeneratedAt:   lastSeen,
 		Nodes: []model.FleetNodeSummary{{
 			DeviceID: "device-01", Status: model.FleetNodeOnline, LastSeen: &lastSeen,
 			Metrics: []model.FleetMetric{}, Findings: []model.Finding{},
