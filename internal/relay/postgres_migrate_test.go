@@ -635,18 +635,18 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 			t.Fatalf("grant retention audit inserts: %v", err)
 		}
 
-		var bypassRLS, superuser, latestRead, credentialRead, historyDelete bool
+		var bypassRLS, superuser, latestRead, credentialRead, historyDelete, historyUpdate, batchUpdate bool
 		if err := db.QueryRowContext(ctx, "SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = $1", retentionRole).Scan(&bypassRLS, &superuser); err != nil {
 			t.Fatalf("inspect retention role attributes: %v", err)
 		}
 		if bypassRLS || superuser {
 			t.Fatalf("retention role bypassRLS=%v superuser=%v; both must be false", bypassRLS, superuser)
 		}
-		if err := db.QueryRowContext(ctx, "SELECT has_table_privilege($1, 'signal.node_latest_observations', 'SELECT'), has_table_privilege($1, 'signal.node_credentials', 'SELECT'), has_table_privilege($1, 'signal.node_observation_history', 'DELETE')", retentionRole).Scan(&latestRead, &credentialRead, &historyDelete); err != nil {
+		if err := db.QueryRowContext(ctx, "SELECT has_table_privilege($1, 'signal.node_latest_observations', 'SELECT'), has_table_privilege($1, 'signal.node_credentials', 'SELECT'), has_table_privilege($1, 'signal.node_observation_history', 'DELETE'), has_table_privilege($1, 'signal.node_observation_history', 'UPDATE'), has_table_privilege($1, 'signal.node_ingest_batches', 'UPDATE')", retentionRole).Scan(&latestRead, &credentialRead, &historyDelete, &historyUpdate, &batchUpdate); err != nil {
 			t.Fatalf("inspect retention table grants: %v", err)
 		}
-		if latestRead || credentialRead || !historyDelete {
-			t.Fatalf("retention privileges latestRead=%v credentialRead=%v historyDelete=%v; want false, false, true", latestRead, credentialRead, historyDelete)
+		if latestRead || credentialRead || !historyDelete || historyUpdate || batchUpdate {
+			t.Fatalf("retention privileges latestRead=%v credentialRead=%v historyDelete=%v historyUpdate=%v batchUpdate=%v; want false, false, true, false, false", latestRead, credentialRead, historyDelete, historyUpdate, batchUpdate)
 		}
 
 		parsed, err := url.Parse(dsn)
