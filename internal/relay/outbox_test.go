@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -140,7 +141,6 @@ func TestDurableNodeRelaySenderRetainsUntilAcknowledged(t *testing.T) {
 }
 
 func TestFileNodeOutboxRejectsCorruptStateAndSymlink(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "outbox.json")
 	cases := []string{
 		"{",
 		`{"schemaVersion":"signal.node-outbox.v2","deviceId":"device-01","updatedAt":"2026-12-19T12:00:00Z","observations":[]}`,
@@ -155,8 +155,6 @@ func TestFileNodeOutboxRejectsCorruptStateAndSymlink(t *testing.T) {
 			t.Fatalf("OpenFileNodeOutbox() accepted corrupt case %d", index)
 		}
 	}
-	_ = path
-
 	root := t.TempDir()
 	target := filepath.Join(root, "target.json")
 	state := nodeOutboxFile{
@@ -178,5 +176,58 @@ func TestFileNodeOutboxRejectsCorruptStateAndSymlink(t *testing.T) {
 			_ = outbox.Close()
 			t.Fatal("OpenFileNodeOutbox() accepted a symlink")
 		}
+	}
+}
+
+func TestFileNodeOutboxExclusiveLockAndPrivatePermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "private", "node-outbox.json")
+	outbox, err := OpenFileNodeOutbox(path, "device-01")
+	if err != nil {
+		t.Fatalf("OpenFileNodeOutbox() error = %v", err)
+	}
+	if _, err := OpenFileNodeOutbox(path, "device-01"); err == nil {
+		t.Fatal("second process acquired an already locked Node outbox")
+	}
+	if err := outbox.Save(outboxTestSnapshot("device-01", time.Now().UTC(), "42")); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	if runtime.GOOS != "windows" {
+		for _, item := range []struct {
+			path string
+			want os.FileMode
+		}{
+			{path: path, want: 0o600},
+			{path: path + ".lock", want: 0o600},
+			{path: filepath.Dir(path), want: 0o700},
+		} {
+			info, err := os.Stat(item.path)
+			if err != nil {
+				t.Fatalf("Stat(%q) error = %v", item.path, err)
+			}
+			if got := info.Mode().Perm(); got != item.want {
+				t.Errorf("permissions for %q = %04o, want %04o", item.path, got, item.want)
+			}
+		}
+	}
+
+	if err := outbox.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if err := outbox.Close(); err != nil {
+		t.Fatalf("second Close() error = %v", err)
+	}
+	if _, _, err := outbox.Pending(); err == nil {
+		t.Fatal("closed Node outbox returned pending state")
+	}
+
+	reopened, err := OpenFileNodeOutbox(path, "device-01")
+	if err != nil {
+		t.Fatalf("reopen after lock release: %v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	pending, exists, err := reopened.Pending()
+	if err != nil || !exists || len(pending) != 1 {
+		t.Fatalf("reopened pending snapshot = (%d, %v, %v), want one snapshot", len(pending), exists, err)
 	}
 }
