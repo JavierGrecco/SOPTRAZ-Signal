@@ -122,6 +122,7 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("relay serve", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	listenAddress := flags.String("listen", "127.0.0.1:8443", "TLS listen address (default: loopback only)")
+	allowRemote := flags.Bool("allow-remote", false, "allow binding to non-loopback interfaces (requires explicit TLS/network firewall configuration)")
 	credentialPath := flags.String("credential-file", "", "private per-node credential store path (required)")
 	statePath := flags.String("state-file", "", "private combined Relay state file path (required)")
 	certificateFile := flags.String("tls-cert", "", "TLS server certificate PEM file (required)")
@@ -134,6 +135,10 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 	}
 	if flags.NArg() != 0 {
 		_, _ = fmt.Fprintln(stderr, "relay serve does not accept positional arguments")
+		return 2
+	}
+	if !*allowRemote && !isLoopbackRelayListenAddress(*listenAddress) {
+		_, _ = fmt.Fprintln(stderr, "non-loopback Relay binding requires explicit --allow-remote")
 		return 2
 	}
 	if strings.TrimSpace(*credentialPath) == "" ||
@@ -210,6 +215,18 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
+}
+
+func isLoopbackRelayListenAddress(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func runRelayCredential(args []string, stdout, stderr io.Writer) int {
@@ -482,7 +499,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
-	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem>")
+	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem> [--allow-remote]")
 	_, _ = fmt.Fprintln(w, "  signal help")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
