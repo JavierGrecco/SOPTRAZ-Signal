@@ -16,6 +16,25 @@ import (
 
 const telemetryRelaySendTimeout = 45 * time.Second
 
+func validateTelemetryRelayFreshness(observations []model.Observation, now time.Time) error {
+	if len(observations) == 0 {
+		return fmt.Errorf("Relay forwarding requires a non-empty telemetry snapshot")
+	}
+	if now.IsZero() {
+		return fmt.Errorf("Relay forwarding clock is required")
+	}
+	now = now.UTC()
+	for _, observation := range observations {
+		if observation.ObservedAt.After(now.Add(relay.NodeBatchMaxFutureSkew)) {
+			return fmt.Errorf("metric %q observed_at is too far in the future for Relay forwarding", observation.Metric.Name)
+		}
+		if now.Sub(observation.ObservedAt) > relay.NodeBatchMaxAge {
+			return fmt.Errorf("metric %q is older than the Relay forwarding freshness limit of %s", observation.Metric.Name, relay.NodeBatchMaxAge)
+		}
+	}
+	return nil
+}
+
 func runImportSOPTRAZTelemetry(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("import-soptraz-telemetry", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -101,6 +120,10 @@ func runImportSOPTRAZTelemetry(args []string, stdout, stderr io.Writer) int {
 		// validate and emit every local observation but forward only the newest
 		// complete snapshot as one deduplicated metric batch.
 		latest := batches[len(batches)-1]
+		if err := validateTelemetryRelayFreshness(latest, time.Now().UTC()); err != nil {
+			_, _ = fmt.Fprintf(stderr, "local import emitted; Relay forwarding skipped: %v\n", err)
+			return 1
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), telemetryRelaySendTimeout)
 		defer cancel()
 		if err := relayClient.Send(ctx, latest); err != nil {
