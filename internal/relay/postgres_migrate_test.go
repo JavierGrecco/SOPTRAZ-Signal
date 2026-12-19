@@ -617,6 +617,9 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "GRANT USAGE ON SCHEMA signal TO "+quotedRetentionRole); err != nil {
 			t.Fatalf("grant retention schema usage: %v", err)
 		}
+		if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.schema_migrations TO "+quotedRetentionRole); err != nil {
+			t.Fatalf("grant retention schema-version read: %v", err)
+		}
 		if _, err := db.ExecContext(ctx, "GRANT SELECT ON signal.tenant_data_policies, signal.devices, signal.node_observation_history, signal.node_ingest_batches TO "+quotedRetentionRole); err != nil {
 			t.Fatalf("grant retention table reads: %v", err)
 		}
