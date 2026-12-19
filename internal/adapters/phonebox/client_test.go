@@ -146,7 +146,7 @@ func TestReadSourceReviewed0118AndIgnoresAddedBatteryField(t *testing.T) {
 	if !stateRequested.Load() {
 		t.Fatal("expected /api/state to be requested for source-reviewed version")
 	}
-	observations, err := snapshot.Observations(model.AssetRef{DeviceID:"macbook-local", Platform:"macos", Architecture:"arm64"})
+	observations, err := snapshot.Observations(model.AssetRef{DeviceID: "macbook-local", Platform: "macos", Architecture: "arm64"})
 	if err != nil || len(observations) != 7 {
 		t.Fatalf("0.11.8 observations = %d, error = %v; want seven allow-listed metrics", len(observations), err)
 	}
