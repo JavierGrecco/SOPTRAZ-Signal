@@ -22,8 +22,10 @@ signal relay migrate-postgres:
 1. opens a bounded connection pool and verifies connectivity;
 2. acquires a PostgreSQL advisory transaction lock so concurrent startup invocations serialize;
 3. creates/reads the signal.schema_migrations ledger;
-4. applies the embedded versioned SQL migration in one transaction;
-5. records the schema version in that same transaction.
+4. applies every pending numbered migration in order in one transaction;
+5. records each applied version in that same transaction.
+
+Migration 0001 creates the tenant/device/credential/replay/history schema. Migration 0002 adds the credential-hash-only lookup policy required to identify a tenant from a Node bearer token without trusting tenant data in the request. Do not edit released migration files; ship later changes as a new numbered migration.
 
 A failed statement rolls back the schema changes and version record together. The command is safe to run again after a successful migration. A database schema newer than the binary fails closed.
 
@@ -37,7 +39,9 @@ Tenant-owned tables enable and force PostgreSQL Row-Level Security. Each tenant 
 
 The third argument true makes the setting transaction-local. Never set a connection-global tenant variable on a pooled connection. The tenant UUID must come from the server-side authenticated principal or credential/device record; it must never be accepted from a Node batch body or an untrusted request parameter.
 
-The RLS integration test runs under a separate NOLOGIN NOSUPERUSER NOBYPASSRLS role and verifies that missing tenant context sees no tenants and that a tenant context sees only its own tenant/device rows. Production integration must additionally grant only the exact table/sequence privileges required by the runtime store.
+Before tenant resolution, Node credential lookup uses a second RLS policy that reveals only the row whose SHA-256 verifier matches the presented 256-bit bearer token. After resolving tenant and device from that row, the ingest transaction acquires a transaction-scoped PostgreSQL advisory lock for the tenant/device pair and re-reads credential generation, hash and revocation status. This orders ingestion against credential rotation/revocation without granting the runtime Relay role UPDATE permission on the credential table. Any future provisioning, rotation or revocation command must acquire the same advisory lock; do not mutate credential rows through an alternate path.
+
+The RLS integration test runs under a separate NOLOGIN NOSUPERUSER NOBYPASSRLS role. It verifies missing tenant context exposes no tenant/device data, transaction-local tenant context is cleared at commit, and the credential-hash-only policy exposes only the credential matching a supplied SHA-256 verifier before tenant resolution. Production integration must additionally grant only the exact table/sequence privileges required by the runtime store.
 
 ## Data model and history
 
@@ -50,7 +54,7 @@ The first schema migration separates:
 
 Unknown/unavailable samples and late-arriving observations remain historical evidence. An older observation does not replace a newer latest value. Exact restart/shutdown/alert/configuration events are not inferred from samples; they require a versioned Node event contract.
 
-Retention is represented by an explicit tenant policy. Historical read endpoints, retention enforcement jobs, tenant-aware authorization, file-to-PostgreSQL import, and the PostgreSQL-backed relay serve mode are follow-on implementation work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
+Retention is represented by an explicit tenant policy. Historical read endpoints, retention enforcement jobs, tenant-aware administrative authorization, file-to-PostgreSQL import, and CLI selection/wiring of PostgreSQL for relay serve are follow-on implementation work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
 
 ## Operational gates
 
