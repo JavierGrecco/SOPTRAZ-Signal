@@ -53,7 +53,7 @@ Important boundaries:
 - PhoneBox declarative plugins have no network access or sidecar execution. Signal performs I/O; the plugin only renders a declared pushed value.
 - A PhoneBox-derived metric and a SOPTRAZ-derived metric are not automatically independent evidence. Correlation rules must account for shared underlying OS APIs and collector families.
 
-See [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [SOPTRAZ telemetry v1 adapter](docs/SOPTRAZ_TELEMETRY.md), [Upstream contract audit](docs/CONTRACT_AUDIT.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), [PhoneBox integration](docs/PHONEBOX.md), [Relay protocol](docs/RELAY_PROTOCOL.md), [Relay deployment and rotation runbook](docs/RELAY_DEPLOYMENT.md), and the [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
+See [Product and community strategy](docs/strategy/PHONEBOX-FLEET-HISTORY.md), [Architecture](docs/ARCHITECTURE.md), [Local Node runbook](docs/NODE.md), [SOPTRAZ telemetry v1 adapter](docs/SOPTRAZ_TELEMETRY.md), [Upstream contract audit](docs/CONTRACT_AUDIT.md), [Integrations](docs/INTEGRATIONS.md), [Correlation model](docs/CORRELATION.md), [Security](docs/SECURITY.md), [PhoneBox integration](docs/PHONEBOX.md), [Relay protocol](docs/RELAY_PROTOCOL.md), [Relay deployment and rotation runbook](docs/RELAY_DEPLOYMENT.md), and the [PhoneBox widget install guide](docs/PHONEBOX_WIDGET.md).
 
 ## Current implementation
 
