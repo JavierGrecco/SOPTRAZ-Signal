@@ -157,6 +157,25 @@ func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/info" {
 			_, _ = fmt.Fprint(w, `{"version":"0.11.9"}`)
+			return
+		}
+		if r.URL.Path == "/api/state" {
+			stateRequested.Store(true)
+			_, _ = fmt.Fprint(w, `{"ts":1797595200000,"pc":{"seq":1,"runId":"unsupported","cpu":12}}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	client := newClient(server.URL, supportedAgentVersions, testHTTPClient())
+	if _, err := client.Read(context.Background()); err == nil || !strings.Contains(err.Error(), "unsupported PhoneBox Agent version") {
+		t.Fatalf("Read() error = %v, want unsupported Agent version error", err)
+	}
+	if stateRequested.Load() {
+		t.Fatal("state endpoint must not be read for an untested version")
+	}
+}
 
 func TestRejectsMissingPCSampleIdentity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
