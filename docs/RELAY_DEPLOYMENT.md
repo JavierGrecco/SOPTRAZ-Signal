@@ -91,15 +91,15 @@ Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-
 To show the derived fleet summary in a PhoneBox Agent installed on the Relay host, enable the publisher explicitly when starting the Relay:
 
 ```sh
-signal relay serve \\
-  --listen 0.0.0.0:8443 \\
-  --allow-remote \\
-  --credential-file /var/lib/signal-relay/credentials.json \\
-  --state-file /var/lib/signal-relay/relay-state.json \\
-  --tls-cert /etc/signal-relay/tls/relay-chain.pem \\
-  --tls-key /etc/signal-relay/tls/relay-key.pem \\
-  --phonebox-publish \\
-  --phonebox-port 8765 \\
+signal relay serve \
+  --listen 0.0.0.0:8443 \
+  --allow-remote \
+  --credential-file /var/lib/signal-relay/credentials.json \
+  --state-file /var/lib/signal-relay/relay-state.json \
+  --tls-cert /etc/signal-relay/tls/relay-chain.pem \
+  --tls-key /etc/signal-relay/tls/relay-key.pem \
+  --phonebox-publish \
+  --phonebox-port 8765 \
   --phonebox-publish-interval 30s
 ```
 
