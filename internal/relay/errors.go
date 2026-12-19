@@ -3,8 +3,8 @@ package relay
 import "errors"
 
 var (
-	ErrReplayRejected           = errors.New("Node replay position rejected")
-	ErrDuplicateMetricIdentity  = errors.New("duplicate metric identity")
-	ErrNodeStateCapacity        = errors.New("Relay node state capacity exceeded")
-	ErrRelayStatePersistence    = errors.New("Relay state persistence failed")
+	ErrReplayRejected          = errors.New("Node replay position rejected")
+	ErrDuplicateMetricIdentity = errors.New("duplicate metric identity")
+	ErrNodeStateCapacity       = errors.New("Relay node state capacity exceeded")
+	ErrRelayStatePersistence   = errors.New("Relay state persistence failed")
 )
