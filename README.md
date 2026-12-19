@@ -4,7 +4,7 @@
 
 SOPTRAZ Signal is an independent companion layer designed to connect data producers and user-facing tools without coupling them to one another. It normalizes observations from SOPTRAZ Field and supported local PhoneBox agents, correlates them with explicit provenance, and publishes concise findings to dashboards such as PhoneBox.
 
-> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` transport envelope, replay guards and a single-process file-backed replay checkpoint are implemented on the Relay work branch. A file-backed per-node credential registry now supports one-time 256-bit token issuance, rotation, revocation and constant-time verifier checks; only SHA-256 verifiers are persisted. There is still no network listener or Node sender; the file-backed state and credential stores are single-process local checkpoints, not a transactional multi-instance database or deployable Relay. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
+> **Project status:** early implementation. The observation and fleet-summary contracts, strict validators, PhoneBox 0.11.7 loopback adapter, local `watch-phonebox` Node command, bounded in-memory cache, one-shot `publish-fleet` path and declarative PhoneBox widget package are implemented. A strict `signal.node-batch.v1` transport envelope, replay guards and a single-process file-backed replay checkpoint are implemented on the Relay work branch. A file-backed per-node credential registry now supports one-time 256-bit token issuance, rotation, revocation and constant-time verifier checks; only SHA-256 verifiers are persisted. A TLS-only Node ingest handler and `signal relay serve` command now exist on the Relay work branch. The server defaults to loopback, requires explicit `--allow-remote` for non-loopback binding, enforces bearer/device identity, body/concurrency/rate limits and persists replay position with observations before ACK. There is still no Node sender, remote enrollment API, live multi-node certification or multi-instance database; file stores remain single-process local checkpoints. The widget and Agent 0.11.7 path are not yet live-install-certified; no project reuse licence has been selected.
 
 ## Why Signal exists
 
@@ -92,6 +92,9 @@ go run ./cmd/signal watch-phonebox --device-id device-id-01 --interval 30s --onc
 go run ./cmd/signal publish-fleet --device-id device-id-01 --pc-check-report path/to/pc-check.json
 go run ./cmd/signal relay credential enroll --state-file ./relay/credentials.json --device-id device-id-01
 go run ./cmd/signal relay credential list --state-file ./relay/credentials.json
+# Start TLS ingress on loopback only (default 127.0.0.1:8443):
+go run ./cmd/signal relay serve --credential-file ./relay/credentials.json --state-file ./relay/state.json --tls-cert ./tls/server.crt --tls-key ./tls/server.key
+# Remote bind requires an explicit --listen and --allow-remote opt-in, plus firewall policy.
 # rotate or revoke with the same state-file and --device-id flags
 # omit --once to keep polling until Ctrl+C
 ```
