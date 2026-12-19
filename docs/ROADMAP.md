@@ -44,7 +44,8 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Wire the combined local state store into authenticated TLS ingress.
 - [ ] Replace the single-process file store with reviewed transactional storage for production/multi-instance deployments.
 - [x] Add per-node schema, size, rate, freshness, sequence and replay enforcement with bounded concurrency and payload handling.
-- [x] Add an opt-in Node HTTPS sender with certificate verification, bearer credentials, session/sequence tracking, strict ACK validation and bounded transient retries. No persistent offline queue is implemented.
+- [x] Add an opt-in Node HTTPS sender with certificate verification, bearer credentials, session/sequence tracking, strict ACK validation and bounded transient retries.
+- [x] Add an optional private per-Node outbox that persists the latest snapshot before send, coalesces newer snapshots during outages, recovers after process restart and clears only after a valid ACK; it is not a historical queue.
 - [x] Add a certificate provisioning, trust distribution and credential/TLS rotation runbook.
 - [x] Add a deterministic local two-Node TLS integration test for independent credentials/state, cross-device rejection and restart recovery.
 - [x] Exercise credential rotation and revocation through TLS ingress across Relay/store restarts; prove superseded and revoked tokens are rejected before state mutation.
@@ -68,7 +69,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [ ] Align before/after baseline sessions and repeatable workload windows.
 - [ ] Expand evidence correlation only when measurements are comparable.
 
-The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements two consumer paths on this development branch: `signal import-soptraz-telemetry` is a finite one-shot import (for NDJSON files, Relay receives only the latest complete snapshot), while `signal watch-soptraz-telemetry` consumes the live Field NDJSON pipe and forwards every validated fresh snapshot as an independent Relay batch. Both paths require explicit per-device credentials and verified HTTPS to send; the live bridge keeps bounded per-record memory and one session/sequence per process but has no persistent offline queue. The exporter/importer are still proposed PRs, not released stable binaries.
+The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements two consumer paths on this development branch: `signal import-soptraz-telemetry` is a finite one-shot import (for NDJSON files, Relay receives only the latest complete snapshot), while `signal watch-soptraz-telemetry` consumes the live Field NDJSON pipe and forwards every validated fresh snapshot as an independent Relay batch. Both paths require explicit per-device credentials and verified HTTPS to send; the live bridge keeps bounded per-record memory and one session/sequence per process; when `--relay-outbox-file` is configured, it retains the latest unacknowledged snapshot locally and retries/replaces it on the next sample. The exporter/importer are still proposed PRs, not released stable binaries.
 
 ## M4 — Community release
 
