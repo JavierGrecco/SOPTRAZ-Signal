@@ -189,7 +189,7 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "non-loopback Relay binding requires explicit --allow-remote")
 		return 2
 	}
-if mode == "file" {
+	if mode == "file" {
 		if strings.TrimSpace(*credentialPath) == "" || strings.TrimSpace(*statePath) == "" {
 			_, _ = fmt.Fprintln(stderr, "relay serve --storage file requires --credential-file and --state-file")
 			return 2
