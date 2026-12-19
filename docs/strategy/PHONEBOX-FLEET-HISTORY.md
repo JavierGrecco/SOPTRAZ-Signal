@@ -8,7 +8,7 @@
 
 SOPTRAZ Signal should become the **persistent history and fleet-context companion for PhoneBox**, delivered as an open, self-hostable service with a small local bridge and declarative PhoneBox widget.
 
-PhoneBox is the primary product audience, workflow and presentation surface. SOPTRAZ Field and other producers are optional enrichment sources. Signal must still run without PhoneBox so its history remains queryable and reusable, but the first release should be designed around a PhoneBox user asking: "What happened to this computer over the last day or week, and can I see it on my panel?"
+PhoneBox is the primary product audience, workflow and presentation surface. SOPTRAZ Field and other producers are optional enrichment sources. Signal must still run without PhoneBox so its history remains queryable and reusable, but the first release should be designed around a PhoneBox user asking: "Which computers last reported, and what happened on a selected computer over the last day or week?"
 
 The useful contribution is not another live dashboard, another system monitor, or a clone of PhoneBox's widgets. It is the durable, multi-device history PhoneBox intentionally does not need to own:
 
@@ -83,27 +83,26 @@ This is useful technical guidance, not an endorsement, partnership, release appr
 
 ### Integration contract
 
-Keep the following data path:
+Keep the following two local roles and one remote history service:
 
 ```text
-PhoneBox Agent on each computer
-        │
-        │ loopback, read-only, exact-version allow-list
-        ▼
-Signal Node / PhoneBox adapter
-        │
-        │ per-device credential + verified TLS
-        ▼
-Signal Relay
-        │
-        │ tenant-scoped, read-only history query
-        ▼
-Optional local Signal → PhoneBox bridge
-        │
-        │ loopback POST /api/push/<key>
-        ▼
-PhoneBox Agent → declared pushed value → declarative widget
+Each source computer
+  PhoneBox Agent --loopback, version-gated--> Signal Edge Companion
+                                                  │
+                                                  │ per-device ingest credential + TLS
+                                                  ▼
+                                          Signal Relay + PostgreSQL
+                                                  ▲
+                                                  │ team-scoped, read-only history API
+                                                  │
+Selected PhoneBox display computer
+  PhoneBox Agent <--loopback, push value-- Signal Display Bridge
+          │
+          ▼
+  declared pushed value → declarative widget → phone / panel
 ```
+
+The Edge Companion runs beside every PhoneBox Agent whose metrics are collected. The Display Bridge runs only on each selected PhoneBox host that should present history. They may be one executable with separate modes, but must use distinct credentials and permission scopes. Both local roles must run as the same OS account as their co-located PhoneBox Agent on Windows/Linux Agent 0.11.8+.
 
 The first local PhoneBox-to-Signal adapter and single-host fleet publisher already exist in Signal, but are not live-certified. The code allow-list currently admits only Agent 0.11.7. That version has been source-inspected but not tested against an installed Agent. PhoneBox 0.11.8 was published on 2026-12-19 and its local-peer hardening has not been validated with Signal; do not add 0.11.8 to the allow-list or claim compatibility until we have real, sanitized fixtures and smoke tests.
 
@@ -183,9 +182,9 @@ The work is intentionally sequenced so we have a useful, testable product at eve
 
 ### Stage C — Primary PhoneBox history experience
 
-1. Build a per-host local companion command/service in this Signal repository; it runs beside PhoneBox and under the same OS account as its Agent, never inside the PhoneBox plugin sandbox.
-2. Store the Signal URL and a narrowly scoped read-only credential in a protected local secret file; verify TLS, protect the file with OS permissions and never log the secret.
-3. Query only the authenticated device's bounded history; enforce row/byte limits and downsample server-side with explicit aggregation semantics.
+1. Build local Edge Companion and Display Bridge modes in this Signal repository. The Edge mode runs beside each source PhoneBox Agent; the Display mode runs on each selected PhoneBox panel host. Both run under the same OS account as their local Agent, never inside the plugin sandbox.
+2. Store separate per-device ingest and read-only presentation credentials in protected local secret files; verify TLS, protect files with OS permissions and never log secrets.
+3. Query only the authenticated device's bounded history for the first vertical slice. Once operator/team RBAC is implemented, allow the Display Bridge to query only its authorized team scope; enforce row/byte limits and downsample server-side with explicit aggregation semantics.
 4. Publish a versioned, namespaced value to the local Agent over loopback with a short TTL; publish nothing when the feature is disabled or authorization fails.
 5. Make the PhoneBox widget show 24-hour and 7-day views, last report time, and honest empty/stale/unsupported states. Keep PhoneBox's own live charts and controls untouched.
 6. Test the bridge under the same and different OS users, service restart, TLS failure, expired/revoked credentials, TTL expiry, disable/uninstall, unsupported Agent versions, and Android/desktop/browser plugin execution constraints.
@@ -193,7 +192,7 @@ The work is intentionally sequenced so we have a useful, testable product at eve
 
 This PhoneBox widget is the **primary customer-facing Signal experience**, but it remains an optional install: PhoneBox works without Signal, and Signal's history API remains usable without a PhoneBox panel.
 
-**Exit gate:** the local bridge and history widget work end-to-end against an installed, explicitly supported PhoneBox Agent version, with repeatable tests, correct same-user behaviour and a complete privacy disclosure.
+**Exit gate:** the device-history vertical slice and the adoption-facing multi-device fleet panel work end-to-end against installed, explicitly supported PhoneBox Agent versions. The fleet view must use a separate team-scoped read-only principal, human/operator RBAC and passing cross-team/tenant negative tests. Repeatable compatibility, same-user, expiry, opt-out and privacy tests are required before a Community listing.
 
 ### Stage D — Earn community adoption
 
