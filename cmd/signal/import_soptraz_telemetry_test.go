@@ -358,6 +358,52 @@ func TestWatchSOPTRAZTelemetryCanStreamLocallyWithoutNetwork(t *testing.T) {
 	}
 }
 
+func TestWatchSOPTRAZTelemetryKeepsStaleSnapshotLocalAndDoesNotForward(t *testing.T) {
+	token, tokenPath := writeTelemetryNodeToken(t)
+	server, capture, caPath := newTelemetryRelayTestServer(t, token)
+
+	staleAt := time.Now().UTC().Add(-relay.NodeBatchMaxAge - time.Minute).Truncate(time.Second).Format(time.RFC3339)
+	stale := strings.ReplaceAll(cliTelemetrySnapshot, "2026-12-19T12:00:00Z", staleAt)
+	line := strings.Join(strings.Fields(stale), " ")
+
+	var stdout, stderr strings.Builder
+	code := runWatchSOPTRAZTelemetry([]string{
+		"--relay-url", server.URL,
+		"--relay-token-file", tokenPath,
+		"--relay-ca-bundle", caPath,
+		"device-forward", "linux", "amd64",
+	}, strings.NewReader(line+"\n"), &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("stale stream exit=%d, want 1; stderr=%s", code, stderr.String())
+	}
+	var observations []model.Observation
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout.String())), &observations); err != nil {
+		t.Fatalf("stale local observations should still be emitted: %v", err)
+	}
+	if len(observations) != soptraz.TelemetryV1MetricCount {
+		t.Fatalf("stale local observations=%d, want %d", len(observations), soptraz.TelemetryV1MetricCount)
+	}
+	if batches := capture.snapshot(); len(batches) != 0 {
+		t.Fatalf("stale snapshot must not be forwarded, got %d Relay requests", len(batches))
+	}
+	if !strings.Contains(stderr.String(), "Relay forwarding skipped") {
+		t.Fatalf("missing stale-forwarding explanation: %s", stderr.String())
+	}
+}
+
+func TestWatchSOPTRAZTelemetryRequiresPerDeviceCredentialForRelay(t *testing.T) {
+	var stdout, stderr strings.Builder
+	code := runWatchSOPTRAZTelemetry(
+		[]string{"--relay-url", "https://relay.example.test", "device-01", "linux", "amd64"},
+		strings.NewReader(""),
+		&stdout,
+		&stderr,
+	)
+	if code != 2 || !strings.Contains(stderr.String(), "--relay-token-file") {
+		t.Fatalf("missing per-device credential exit=%d stderr=%s", code, stderr.String())
+	}
+}
+
 func TestValidateTelemetryRelayFreshnessRejectsStaleAndFutureMetrics(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	observations := []model.Observation{{Metric: model.Metric{Name: "system.memory.used_bytes"}, ObservedAt: now.Add(-time.Minute)}}
