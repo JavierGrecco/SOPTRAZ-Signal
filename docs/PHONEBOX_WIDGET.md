@@ -20,6 +20,9 @@ This widget is the primary planned user experience for Signal, but installation 
 Run this on the computer where PhoneBox Agent is listening on loopback:
 
 ```sh
+signal publish-fleet --device-id workstation-01
+
+# Optional: enrich the PhoneBox-only summary with a separately generated Field report
 signal publish-fleet --device-id workstation-01 --pc-check-report ./pc-check.json
 ```
 
@@ -35,17 +38,17 @@ A published value expires after 90 seconds unless Signal refreshes it. There is 
 
 ## Compatibility and release gate
 
-The manifest currently declares `minPhoneBox: 0.11.7`; this declaration is not a compatibility certification. The Signal local reader's explicit allow-list contains 0.11.7 only, and that version remains source-inspected rather than live-certified. PhoneBox 0.11.8 was released on 2026-12-19 but has not yet been tested by Signal; it is intentionally rejected until real fixtures and live tests pass.
+The manifest declares `minPhoneBox: 0.11.7`; this declaration is not a compatibility certification. The Signal local reader's source-reviewed allow-list contains 0.11.7 and 0.11.8, but neither has passed a live installed-Agent test. The seven PC fields used by Signal are unchanged in 0.11.8; the newly optional battery field is ignored.
 
 PhoneBox 0.11.8 adds a Windows/Linux local-peer check that refuses connections from another OS account. The future local Signal companion must run under the same account as PhoneBox Agent for both reading and pushing. A Relay service running as a separate account must not connect directly to the local Agent. Do not disable or circumvent this protection.
 
 Before marking this integration release-ready, verify:
 
-- folder install and review dialog on a real PhoneBox Agent 0.11.7 installation;
+- folder install and review dialog on real PhoneBox Agent 0.11.7 and 0.11.8 installations;
 - enable, add widget, receive push, render initial snapshot and render update;
 - plugin off/removed/expired push placeholders and TTL behavior;
 - Android 10+ with a recoverable renderer and desktop/browser panel;
-- repeat the complete flow on every Agent version explicitly supported by Signal, including 0.11.8 only after its real local-peer behaviour is validated;
+- repeat the complete flow on every source-reviewed Agent version, with special attention to same-user access on Windows/Linux 0.11.8;
 - verify that iOS, older Android and Android 10 single-process mode keep plugins disabled as the upstream runtime specifies;
 - uninstallation and sanitized live fixtures.
 
