@@ -383,3 +383,34 @@ func TestRelayServeCLIRequiresCredentialStateAndTLSFiles(t *testing.T) {
 		t.Fatalf("missing-key error does not identify the required flag: %s", stderr.String())
 	}
 }
+
+func TestRelayListenAddressRequiresLoopbackUnlessOptedIn(t *testing.T) {
+	for _, address := range []string{"127.0.0.1:8443", "[::1]:8443", "localhost:8443"} {
+		if !isLoopbackRelayListenAddress(address) {
+			t.Errorf("%q should be recognized as loopback", address)
+		}
+	}
+	for _, address := range []string{"0.0.0.0:8443", "[::]:8443", "192.0.2.10:8443", "relay.internal:8443", "not-an-address"} {
+		if isLoopbackRelayListenAddress(address) {
+			t.Errorf("%q should not be recognized as loopback", address)
+		}
+	}
+}
+
+func TestRelayServeCLIRequiresExplicitRemoteBindingOptIn(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"relay", "serve", "--listen", "0.0.0.0:8443"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("non-loopback serve exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "--allow-remote") {
+		t.Fatalf("remote bind error does not explain the opt-in: %s", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run([]string{"relay", "serve", "--listen", "0.0.0.0:8443", "--allow-remote"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "--credential-file") {
+		t.Fatalf("explicit remote opt-in should proceed to required config validation; exit=%d stderr=%s", code, stderr.String())
+	}
+}
