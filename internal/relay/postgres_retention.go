@@ -9,11 +9,11 @@ import (
 )
 
 const (
-	DefaultPostgresRetentionBatchSize = 1000
-	MaxPostgresRetentionBatchSize     = 5000
+	DefaultPostgresRetentionBatchSize  = 1000
+	MaxPostgresRetentionBatchSize      = 5000
 	DefaultPostgresRetentionMaxBatches = 100
 	MaxPostgresRetentionMaxBatches     = 1000
-	DefaultPostgresRetentionTimeout   = 2 * time.Minute
+	DefaultPostgresRetentionTimeout    = 2 * time.Minute
 )
 
 type PostgresRetentionStore struct {
