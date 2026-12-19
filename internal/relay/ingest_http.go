@@ -12,9 +12,12 @@ import (
 )
 
 const (
-	DefaultRelayMaxConcurrent     = 32
-	DefaultRelayRequestsPerMinute = 120.0
-	DefaultRelayRequestBurst      = 20
+	DefaultRelayMaxConcurrent       = 32
+	MaxRelayConcurrentRequests      = 256
+	DefaultRelayRequestsPerMinute   = 120.0
+	MaxRelayRequestsPerMinute        = 60000.0
+	DefaultRelayRequestBurst        = 20
+	MaxRelayRequestBurst             = 1000
 )
 
 type NodeBatchAcceptor interface {
@@ -68,8 +71,15 @@ func NewNodeIngestHandler(config NodeIngestConfig) (http.Handler, error) {
 	if config.State == nil {
 		return nil, errors.New("Relay state store is required")
 	}
-	if config.MaxConcurrent < 0 || config.RequestsPerMinute < 0 || config.RequestBurst < 0 {
-		return nil, errors.New("ingest limits must not be negative")
+	if config.MaxConcurrent < 0 || config.MaxConcurrent > MaxRelayConcurrentRequests {
+		return nil, fmt.Errorf("maxConcurrent must be between 0 and %d", MaxRelayConcurrentRequests)
+	}
+	if math.IsNaN(config.RequestsPerMinute) || math.IsInf(config.RequestsPerMinute, 0) ||
+		config.RequestsPerMinute < 0 || config.RequestsPerMinute > MaxRelayRequestsPerMinute {
+		return nil, fmt.Errorf("requestsPerMinute must be between 0 and %.0f", MaxRelayRequestsPerMinute)
+	}
+	if config.RequestBurst < 0 || config.RequestBurst > MaxRelayRequestBurst {
+		return nil, fmt.Errorf("requestBurst must be between 0 and %d", MaxRelayRequestBurst)
 	}
 	if config.MaxConcurrent == 0 {
 		config.MaxConcurrent = DefaultRelayMaxConcurrent
