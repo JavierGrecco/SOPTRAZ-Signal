@@ -8,4 +8,5 @@ var (
 	ErrNodeStateCapacity       = errors.New("Relay node state capacity exceeded")
 	ErrRelayStatePersistence   = errors.New("Relay state persistence failed")
 	ErrTenantInactive          = errors.New("tenant is not active")
+	ErrTeamInactive            = errors.New("team is not active")
 )
