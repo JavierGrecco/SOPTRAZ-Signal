@@ -88,7 +88,7 @@ Remote forwarding remains disabled unless both `--relay-url` and `--relay-token-
 
 ### SOPTRAZ Field telemetry v1 (separate one-shot import)
 
-The low-impact Field exporter and its Signal importer are proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151) and [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19). Both PRs are still open and unmerged. These commands therefore require builds from the matching development branches; they are not present in released stable binaries yet.
+The low-impact Field exporter and its Signal importer were integrated by [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151) and [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19). Both are merged into their respective `main` branches. Build from matching `main` branches to use these commands; packaged stable binaries have not yet been published.
 
 On the computer being measured, create a single snapshot and pipe it to Signal. The Signal command runs locally as the Node and sends only when the Relay options and this device's credential are supplied:
 
