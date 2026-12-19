@@ -24,8 +24,8 @@ func perNodeRelayTestClock(start time.Time) func() time.Time {
 	}
 }
 
-func multiNodeTestObservations(deviceID string, value int, now time.Time) []model.Observation {
-	observation := validNodeBatch(now).Observations[0]
+func multiNodeTestObservations(deviceID string, value int, observedAt time.Time) []model.Observation {
+	observation := validNodeBatch(observedAt).Observations[0]
 	observation.ID = "obs-" + deviceID
 	observation.Asset.DeviceID = deviceID
 	observation.Metric.Value = json.RawMessage(fmt.Sprintf("%d", value))
@@ -111,7 +111,7 @@ func TestTwoNodeClientsShareRelayWithoutCrossDeviceStateOrCredentials(t *testing
 		go func() {
 			defer wait.Done()
 			for sample := 0; sample < 2; sample++ {
-				observations := multiNodeTestObservations(node.deviceID, node.value+sample, now)
+				observations := multiNodeTestObservations(node.deviceID, node.value+sample, now.Add(time.Duration(sample)*time.Second))
 				if err := client.Send(t.Context(), observations); err != nil {
 					errorsFound <- fmt.Errorf("%s send %d: %w", node.deviceID, sample+1, err)
 					return
