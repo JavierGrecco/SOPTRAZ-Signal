@@ -61,12 +61,12 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 ## M3 — Continuous SOPTRAZ telemetry
 
 - [ ] Implement or adopt a stable SOPTRAZ read-only telemetry export, preferably reusing Field collectors.
-- [ ] Consume versioned NDJSON/snapshot output without coupling to SOPTRAZ internal Go packages.
+- [x] Consume `soptraz.telemetry.v1` snapshot and bounded NDJSON output without coupling to SOPTRAZ internal Go packages; explicit local importer validates and emits `signal.observation.v1` records.
 - [ ] Define per-platform metric semantics and coverage.
 - [ ] Align before/after baseline sessions and repeatable workload windows.
 - [ ] Expand evidence correlation only when measurements are comparable.
 
-The proposed command `soptraz telemetry watch --interval 10s --format ndjson` is not available yet; it is a contract target, not a current dependency.
+The upstream exporter command `soptraz telemetry watch --interval 10s --format ndjson` is proposed in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151), which remains open and unmerged. Signal implements the consumer on this development branch with `signal import-soptraz-telemetry [--ndjson] <file|-> <device-id> <platform> <architecture>`; this is an explicit local import that emits validated observations to stdout, not a running telemetry service. Upstream export availability and cross-platform metric equivalence remain pending.
 
 ## M4 — Community release
 
