@@ -550,6 +550,24 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "UPDATE signal.tenant_data_policies SET history_enabled = FALSE WHERE tenant_id = $1::uuid", tenantA); err != nil {
 			t.Fatalf("disable tenant history policy for test: %v", err)
 		}
+		disabledBatch := postgresTestNodeBatch("test-device-a", 3, now, now.Add(-time.Second), now.Add(-500*time.Millisecond), "75", model.AvailabilityAvailable, "history-cpu-disabled")
+		if err := store.AcceptAuthenticated(ctx, tokenA, "test-device-a", disabledBatch, now); err != nil {
+			t.Fatalf("ingest latest state while history is disabled: %v", err)
+		}
+		var retainedHistory, retainedBatches int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_observation_history WHERE device_id = 'test-device-a'").Scan(&retainedHistory); err != nil {
+			t.Fatalf("count history while disabled: %v", err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM signal.node_ingest_batches WHERE device_id = 'test-device-a'").Scan(&retainedBatches); err != nil {
+			t.Fatalf("count batch ledger while disabled: %v", err)
+		}
+		var latestDisabledValue string
+		if err := db.QueryRowContext(ctx, "SELECT value_json::text FROM signal.node_latest_observations WHERE device_id = 'test-device-a' AND metric_name = 'cpu.utilization'").Scan(&latestDisabledValue); err != nil {
+			t.Fatalf("read latest state while history is disabled: %v", err)
+		}
+		if retainedHistory != 2 || retainedBatches != 2 || latestDisabledValue != "75" {
+			t.Fatalf("history-disabled ingest left history=%d batches=%d latest=%s; want 2, 2, 75", retainedHistory, retainedBatches, latestDisabledValue)
+		}
 		t.Cleanup(func() {
 			_, _ = db.ExecContext(context.Background(), "UPDATE signal.tenant_data_policies SET history_enabled = TRUE, history_retention_days = 90 WHERE tenant_id = $1::uuid", tenantA)
 		})
