@@ -311,7 +311,6 @@ func runRelayAdmin(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-
 func runRelayRetention(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 || args[0] != "purge" {
 		_, _ = fmt.Fprintln(stderr, "usage: signal relay retention purge --tenant-id <uuid> [--batch-size 1000] [--max-batches 100]")
