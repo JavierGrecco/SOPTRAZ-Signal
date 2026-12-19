@@ -108,7 +108,8 @@ Implemented in `internal/relay` (additional state-store work):
 - rejects duplicate metric identities in one incoming batch and preserves the newer measurement when a later batch carries an older sample;
 - defensive sorted snapshots, restart recovery, exclusive process lock and bounded state size (64 MiB);
 - read-only fleet-summary projection with deterministic node ordering and explicit online/stale/offline/unknown status derived from Relay `LastSeen` (defaults: 90 seconds stale threshold, 5 minutes offline threshold);
-- preservation of metric scalar values, availability and original `observedAt`; missing `LastSeen` maps to `unknown`/`null`, never to a zero metric; ambiguous duplicate metric names fail closed rather than being silently combined.
+- preservation of metric scalar values, availability and original `observedAt`; missing `LastSeen` maps to `unknown`/`null`, never to a zero metric; ambiguous duplicate metric names fail closed rather than being silently combined;
+- optional periodic publishing of the derived summary to a PhoneBox Agent bound to Relay-host loopback only, using the fixed `soptraz.signal.fleet` key and a 90-second TTL. It is disabled by default and constrained to a 10-second-to-1-minute interval (30 seconds default);
 
 The TLS ingest handler uses this combined snapshot through `FileRelayStateStore.Accept`, so the replay position and latest observation set are committed together before a success acknowledgement. It remains a one-process file store; do not wire separate `FileReplayGuard` state into ingress and assume that would be atomic with the observations.
 
@@ -116,9 +117,9 @@ Still required before production or multi-node deployment:
 - live deployment validation with Nodes on separate physical hosts, including real DNS/network/firewall paths and certificate trust distribution (the local two-Node TLS integration test is not a substitute);
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
-- durable multi-instance credential/replay/latest-state backend and exposing the derived fleet summary to a trusted local output adapter;
+- durable multi-instance credential/replay/latest-state backend and a trusted local fleet inventory for enrolled-but-never-seen devices;
 - a persistent Node-side offline queue and delivery across process restarts (the initial sender retries briefly and reattempts on the next polling cycle only);
 - structured redacted audit logging, service packaging, backup/restore and incident-response procedures;
 - full security review and live multi-machine deployment validation.
 
-Do not treat the current file-backed implementation as a production/multi-instance Relay. It includes authentication, TLS and bounded rate limiting, but its local credential/state files are single-process checkpoints, not a transactional production backend. No PhoneBox webhook key or remote command interface is implemented here.
+Do not treat the current file-backed implementation as a production/multi-instance Relay. It includes authentication, TLS and bounded rate limiting, but its local credential/state files are single-process checkpoints, not a transactional production backend. No PhoneBox webhook key or remote command interface is implemented here. The optional local fleet push sends only the allow-listed `signal.fleet.v1` summary to the fixed PhoneBox push key; it does not expose a fleet HTTP read endpoint.
