@@ -1,5 +1,7 @@
 # PhoneBox companion and upstream visibility
 
+> **Product direction:** [Fleet history and community strategy](strategy/PHONEBOX-FLEET-HISTORY.md) defines the value proposition, PostgreSQL/history milestones, optional PhoneBox bridge and the evidence required before a Community add-on listing. This page remains the detailed adapter contract and upstream record.
+
 ## Decision: no fork
 
 SOPTRAZ Signal will not fork or vendor [PhoneBox](https://github.com/ersinkoc/phonebox).
