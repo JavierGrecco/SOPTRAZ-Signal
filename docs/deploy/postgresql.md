@@ -1,6 +1,6 @@
-# PostgreSQL Relay schema bootstrap
+# PostgreSQL Relay: runtime, history and retention
 
-This document describes the initial PostgreSQL schema foundation in SOPTRAZ-Signal. It does not mean that the PostgreSQL ingest/store adapter or historical query API has shipped yet. The Relay can now be started explicitly with either the single-process file pilot or the PostgreSQL shared backend. PostgreSQL mode is an opt-in runtime path; it does not provision tenants/devices or expose history queries yet.
+This guide covers PostgreSQL schema management, transactional Node ingest, device-scoped history reads, and physical history retention in SOPTRAZ-Signal. PostgreSQL remains an opt-in shared runtime. Tenant/team/device provisioning and credential lifecycle are one-off CLI operations; the self-history API is bounded to the credential-owning device; and physical retention is run through a separate one-off maintenance identity. This is an implementation and operations guide, not a production-readiness certification. File-backed mode remains a single-process pilot.
 
 ## Supported database connection
 
@@ -36,7 +36,7 @@ Run migrations with a dedicated database owner/migration identity using SIGNAL_M
 
 ### Runtime database grants
 
-Create the runtime identity separately after applying migrations. The following is the minimum table access required by the current transactional ingest path; it does not grant administrative provisioning, history reads, retention or schema changes:
+Create the runtime identity separately after applying migrations. The following is the minimum table access required by transactional ingest and device self-history reads; it does not grant administrative provisioning, physical retention or schema changes:
 
 ```sql
 CREATE ROLE signal_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
@@ -151,7 +151,7 @@ The first schema migration separates:
 - node_latest_observations: one current value per metric identity for fast fleet views;
 - node_observation_history: append-only measurements for every accepted batch, preserving the full versioned observation and the distinct observation, collection and Relay receive timestamps;
 - node_ingest_batches: committed batch timeline, from which connectivity intervals can be derived under the configured stale/offline policy;
-- node_replay_state: current replay position, updated atomically with ingest history and latest state by the future PostgreSQL acceptor.
+- node_replay_state: current replay position, updated atomically with ingest history and latest state by the transactional PostgreSQL acceptor.
 
 Unknown/unavailable samples and late-arriving observations remain historical evidence. An older observation does not replace a newer latest value. Exact restart/shutdown/alert/configuration events are not inferred from samples; they require a versioned Node event contract.
 
@@ -176,8 +176,8 @@ Authorization: Bearer <that-device's Node credential>
 
 This API is the read side needed by the optional PhoneBox history companion. PhoneBox itself remains outside the storage and credential boundary: the local companion will query Signal over verified TLS and push only a bounded, downsampled value to the local PhoneBox Agent.
 
-Retention is represented by an explicit tenant policy. Historical read endpoints, retention enforcement jobs, tenant-aware administrative authorization, file-to-PostgreSQL import, and CLI selection/wiring of PostgreSQL for relay serve are follow-on implementation work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
+Retention is represented by an explicit finite tenant policy. The `signal relay retention purge` command performs a bounded one-off physical purge using the separate least-privilege identity described above; scheduling it for every tenant is an operator/deployment responsibility and is not an embedded Relay daemon. Tenant-wide operator history, multi-Relay concurrency tests, file-to-PostgreSQL import and broader user authorization remain follow-on work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
 
 ## Operational gates
 
-PostgreSQL mode now uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The service uses SIGNAL_DATABASE_URL and must have the runtime grants above. The one-off `signal relay admin` commands use SIGNAL_ADMIN_DATABASE_URL to create tenants, teams, enroll devices, and rotate/revoke/list credentials. The first bounded self-history read API is available at `GET /v1/nodes/{deviceId}/history`, authenticated by that device's Node bearer credential. It requires explicit RFC3339 `from`/`to` values, limits each window to 31 days and each page to 500 rows, and returns a stable opaque cursor. It cannot query another device or a whole tenant. The PostgreSQL PhoneBox historical publisher/companion is not enabled yet. Before production fleet use, Signal still needs retention enforcement, user/operator-scoped team and fleet history, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
+PostgreSQL mode uses the transactional credential verifier/acceptor and refuses to start when the schema version is not current; it does not apply DDL at runtime. The long-running service uses SIGNAL_DATABASE_URL and the runtime grants above. One-off `signal relay admin` commands use SIGNAL_ADMIN_DATABASE_URL to create tenants and teams, enroll devices, and rotate/revoke/list credentials. `GET /v1/nodes/{deviceId}/history` is authenticated by that device's Node bearer credential, requires explicit RFC3339 `from`/`to` values, limits each window to 31 days and each page to 500 rows, and returns a stable opaque cursor. It cannot query another device or a whole tenant. Physical purge is available through `signal relay retention purge` using SIGNAL_RETENTION_DATABASE_URL; operators must schedule bounded runs per tenant and repeat when `morePending` is true. The PostgreSQL PhoneBox historical publisher/companion is not enabled yet. Before production fleet use, Signal still needs user/operator-scoped team and fleet history, multi-Relay concurrency tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
