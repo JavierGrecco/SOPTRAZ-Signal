@@ -116,7 +116,7 @@ func TestReadSupportedVersionAndAllowListedPC(t *testing.T) {
 	}
 }
 
-func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
+func TestReadSourceReviewed0118AndIgnoresAddedBatteryField(t *testing.T) {
 	var stateRequested atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/info" {
@@ -125,7 +125,7 @@ func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
 		}
 		if r.URL.Path == "/api/state" {
 			stateRequested.Store(true)
-			_, _ = fmt.Fprint(w, `{"ts":1797595200000,"pc":{}}`)
+			_, _ = fmt.Fprint(w, `{"ts":1797595200000,"pc":{"seq":2,"runId":"phonebox-0118","cpu":22.5,"cpuTemp":null,"ramUsedGb":4.2,"ramTotalGb":16,"netDownBps":0,"netUpBps":0,"uptimeSec":7200,"battery":{"percent":80,"charging":false}}}`)
 			return
 		}
 		http.NotFound(w, r)
@@ -133,13 +133,30 @@ func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
 	defer server.Close()
 
 	client := newClient(server.URL, supportedAgentVersions, testHTTPClient())
-	if _, err := client.Read(context.Background()); err == nil {
-		t.Fatal("expected untested PhoneBox version to be rejected")
+	snapshot, err := client.Read(context.Background())
+	if err != nil {
+		t.Fatalf("Read() should accept source-reviewed PhoneBox 0.11.8: %v", err)
 	}
-	if stateRequested.Load() {
-		t.Fatal("state endpoint must not be read for an untested version")
+	if snapshot.AgentVersion != "0.11.8" || snapshot.PC.Seq != 2 || snapshot.PC.RunID != "phonebox-0118" {
+		t.Fatalf("unexpected 0.11.8 sample: %+v", snapshot)
+	}
+	if snapshot.PC.CPU == nil || *snapshot.PC.CPU != 22.5 {
+		t.Fatalf("CPU = %v, want 22.5", snapshot.PC.CPU)
+	}
+	if !stateRequested.Load() {
+		t.Fatal("expected /api/state to be requested for source-reviewed version")
+	}
+	observations, err := snapshot.Observations(model.AssetRef{DeviceID:"macbook-local", Platform:"macos", Architecture:"arm64"})
+	if err != nil || len(observations) != 7 {
+		t.Fatalf("0.11.8 observations = %d, error = %v; want seven allow-listed metrics", len(observations), err)
 	}
 }
+
+func TestRejectsUntestedAgentVersionBeforeReadingState(t *testing.T) {
+	var stateRequested atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/info" {
+			_, _ = fmt.Fprint(w, `{"version":"0.11.9"}`)
 
 func TestRejectsMissingPCSampleIdentity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
