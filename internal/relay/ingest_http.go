@@ -16,11 +16,10 @@ const (
 	DefaultRelayMaxConcurrent       = 32
 	MaxRelayConcurrentRequests      = 256
 	DefaultRelayRequestsPerMinute   = 120.0
-	MaxRelayRequestsPerMinute        = 60000.0
+	MaxRelayRequestsPerMinute       = 60000.0
 	DefaultRelayRequestBurst        = 20
 	MaxRelayRequestBurst             = 1000
 )
-
 type NodeBatchAcceptor interface {
 	Accept(NodeBatch, time.Time) error
 }
