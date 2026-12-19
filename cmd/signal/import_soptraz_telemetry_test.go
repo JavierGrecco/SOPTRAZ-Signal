@@ -282,6 +282,82 @@ func TestImportSOPTRAZTelemetryNDJSONForwardsOnlyLatestSnapshot(t *testing.T) {
 	}
 }
 
+func TestWatchSOPTRAZTelemetryStreamsEverySnapshotWithOneRelaySession(t *testing.T) {
+	token, tokenPath := writeTelemetryNodeToken(t)
+	server, capture, caPath := newTelemetryRelayTestServer(t, token)
+
+	firstAt := time.Now().UTC().Add(-20 * time.Second).Truncate(time.Second)
+	secondAt := firstAt.Add(10 * time.Second)
+	first := strings.ReplaceAll(cliTelemetrySnapshot, "2026-12-19T12:00:00Z", firstAt.Format(time.RFC3339))
+	second := strings.ReplaceAll(cliTelemetrySnapshot, "2026-12-19T12:00:00Z", secondAt.Format(time.RFC3339))
+	second = strings.Replace(second, `"value":60.5,"unit":"percent"`, `"value":70.5,"unit":"percent"`, 1)
+	input := strings.Join(strings.Fields(first), " ") + "\n" + strings.Join(strings.Fields(second), " ") + "\n"
+
+	var stdout, stderr strings.Builder
+	code := runWatchSOPTRAZTelemetry([]string{
+		"--relay-url", server.URL,
+		"--relay-token-file", tokenPath,
+		"--relay-ca-bundle", caPath,
+		"device-forward", "linux", "amd64",
+	}, strings.NewReader(input), &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("runWatchSOPTRAZTelemetry() = %d, stderr=%s", code, stderr.String())
+	}
+
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("local stream records = %d, want two JSON-array records: %s", len(lines), stdout.String())
+	}
+	var localBatches [][]model.Observation
+	for _, line := range lines {
+		var batch []model.Observation
+		if err := json.Unmarshal([]byte(line), &batch); err != nil {
+			t.Fatalf("decode local streaming batch: %v", err)
+		}
+		if len(batch) != soptraz.TelemetryV1MetricCount {
+			t.Fatalf("local batch metrics = %d, want %d", len(batch), soptraz.TelemetryV1MetricCount)
+		}
+		localBatches = append(localBatches, batch)
+	}
+
+	relayBatches := capture.snapshot()
+	if len(relayBatches) != 2 {
+		t.Fatalf("Relay requests = %d, want one request per source snapshot", len(relayBatches))
+	}
+	for index, batch := range relayBatches {
+		if batch.DeviceID != "device-forward" || batch.Sequence != uint64(index+1) || len(batch.Observations) != soptraz.TelemetryV1MetricCount {
+			t.Fatalf("Relay batch %d is not a complete ordered sample: %+v", index, batch)
+		}
+	}
+	for _, observation := range relayBatches[1].Observations {
+		if observation.Metric.Name == "system.memory.used_percent" && string(observation.Metric.Value) != "70.5" {
+			t.Fatalf("second Relay snapshot memory percentage = %s, want 70.5", observation.Metric.Value)
+		}
+	}
+	if !strings.Contains(stderr.String(), "snapshots_forwarded=2") {
+		t.Fatalf("missing stream completion summary: %s", stderr.String())
+	}
+}
+
+func TestWatchSOPTRAZTelemetryCanStreamLocallyWithoutNetwork(t *testing.T) {
+	line := strings.Join(strings.Fields(cliTelemetrySnapshot), " ")
+	var stdout, stderr strings.Builder
+	code := runWatchSOPTRAZTelemetry([]string{"device-local-stream", "linux", "amd64"}, strings.NewReader(line+"\n"), &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("local watch exit=%d stderr=%s", code, stderr.String())
+	}
+	var observations []model.Observation
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout.String())), &observations); err != nil {
+		t.Fatalf("decode local streaming output: %v", err)
+	}
+	if len(observations) != soptraz.TelemetryV1MetricCount {
+		t.Fatalf("local streaming metrics=%d, want %d", len(observations), soptraz.TelemetryV1MetricCount)
+	}
+	if !strings.Contains(stderr.String(), "snapshots_forwarded=0") {
+		t.Fatalf("local-only stream should report no forwarding: %s", stderr.String())
+	}
+}
+
 func TestValidateTelemetryRelayFreshnessRejectsStaleAndFutureMetrics(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	observations := []model.Observation{{Metric: model.Metric{Name: "system.memory.used_bytes"}, ObservedAt: now.Add(-time.Minute)}}
