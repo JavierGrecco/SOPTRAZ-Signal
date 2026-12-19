@@ -47,6 +47,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Add an opt-in Node HTTPS sender with certificate verification, bearer credentials, session/sequence tracking, strict ACK validation and bounded transient retries. No persistent offline queue is implemented.
 - [x] Add a certificate provisioning, trust distribution and credential/TLS rotation runbook.
 - [x] Add a deterministic local two-Node TLS integration test for independent credentials/state, cross-device rejection and restart recovery.
+- [x] Exercise credential rotation and revocation through TLS ingress across Relay/store restarts; prove superseded and revoked tokens are rejected before state mutation.
 - [ ] Validate the Relay from Nodes running on two separate physical hosts over the intended DNS/network/firewall path.
 - [ ] Track last-seen and stale/offline states without converting missing data to zero.
 - [ ] Aggregate several devices and expose a fleet summary.
