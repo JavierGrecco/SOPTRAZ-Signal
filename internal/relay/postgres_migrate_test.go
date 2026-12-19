@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -457,6 +458,73 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		}
 		if historyCount != 2 || latestValue != "42" || latestAvailability != "available" || nullHistory != 1 {
 			t.Fatalf("late sample results history=%d latest=%s/%s unavailableHistory=%d; want 2, 42/available, 1", historyCount, latestValue, latestAvailability, nullHistory)
+		}
+
+		// Read history as the restricted runtime role. The transaction already
+		// has the server-derived tenant and device RLS settings from ingestion.
+		queryValues := url.Values{
+			"from":   {now.Add(-5 * time.Second).Format(time.RFC3339Nano)},
+			"to":     {now.Add(2 * time.Second).Format(time.RFC3339Nano)},
+			"metric": {"cpu.utilization"},
+			"limit":  {"1"},
+		}
+		historyQuery, err := parseNodeHistoryQuery(queryValues, "test-device-a")
+		if err != nil {
+			t.Fatalf("parse bounded history query: %v", err)
+		}
+		firstPage, err := queryPostgresNodeHistoryPage(ctx, lateTx, "test-device-a", historyQuery)
+		if err != nil {
+			t.Fatalf("query first device history page: %v", err)
+		}
+		if len(firstPage.Observations) != 1 || firstPage.NextCursor == "" {
+			t.Fatalf("first history page observations=%d nextCursor-empty=%v; want 1 and cursor", len(firstPage.Observations), firstPage.NextCursor == "")
+		}
+		var firstObservation model.Observation
+		if err := json.Unmarshal(firstPage.Observations[0].Observation, &firstObservation); err != nil {
+			t.Fatalf("decode first history observation: %v", err)
+		}
+		if firstObservation.ID != "history-cpu-1" {
+			t.Fatalf("first history observation id=%q, want history-cpu-1", firstObservation.ID)
+		}
+		queryValues.Set("cursor", firstPage.NextCursor)
+		secondQuery, err := parseNodeHistoryQuery(queryValues, "test-device-a")
+		if err != nil {
+			t.Fatalf("parse second history query: %v", err)
+		}
+		secondPage, err := queryPostgresNodeHistoryPage(ctx, lateTx, "test-device-a", secondQuery)
+		if err != nil {
+			t.Fatalf("query second device history page: %v", err)
+		}
+		if len(secondPage.Observations) != 1 || secondPage.NextCursor != "" {
+			t.Fatalf("second history page observations=%d nextCursor=%q; want 1 and no further cursor", len(secondPage.Observations), secondPage.NextCursor)
+		}
+		var secondObservation model.Observation
+		if err := json.Unmarshal(secondPage.Observations[0].Observation, &secondObservation); err != nil {
+			t.Fatalf("decode second history observation: %v", err)
+		}
+		if secondObservation.ID != "history-cpu-late" || secondObservation.Metric.Availability != model.AvailabilityUnavailable || string(secondObservation.Metric.Value) != "null" {
+			t.Fatalf("second historical observation lost late/unavailable provenance: %+v", secondObservation)
+		}
+
+		wrongDeviceTx, err := connection.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin wrong-device RLS assertion: %v", err)
+		}
+		if _, err := wrongDeviceTx.ExecContext(ctx, "SELECT set_config('signal.tenant_id', $1, true), set_config('signal.device_id', $2, true)", tenantA, "test-device-a-other"); err != nil {
+			_ = wrongDeviceTx.Rollback()
+			t.Fatalf("set non-matching device RLS context: %v", err)
+		}
+		wrongDevicePage, err := queryPostgresNodeHistoryPage(ctx, wrongDeviceTx, "test-device-a", historyQuery)
+		if err != nil {
+			_ = wrongDeviceTx.Rollback()
+			t.Fatalf("query history with mismatched RLS device: %v", err)
+		}
+		if len(wrongDevicePage.Observations) != 0 {
+			_ = wrongDeviceTx.Rollback()
+			t.Fatalf("device-scoped history RLS exposed %d observations to another device context", len(wrongDevicePage.Observations))
+		}
+		if err := wrongDeviceTx.Commit(); err != nil {
+			t.Fatalf("commit wrong-device RLS assertion: %v", err)
 		}
 		if err := lateTx.Commit(); err != nil {
 			t.Fatalf("commit late observation transaction: %v", err)
