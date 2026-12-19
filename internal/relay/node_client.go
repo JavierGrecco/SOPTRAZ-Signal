@@ -218,7 +218,7 @@ func (c *NodeRelayClient) Send(ctx context.Context, observations []model.Observa
 				return errors.New("Relay returned an invalid Node batch acknowledgement")
 			}
 			c.lastSent = batch.SentAt
-			if batch.Sequence == math.MaxUint64 {
+			if batch.Sequence == ^uint64(0) {
 				c.sequence = 0
 			} else {
 				c.sequence = batch.Sequence + 1
@@ -350,13 +350,21 @@ func (c *NodeRelayClient) postBatch(ctx context.Context, batch NodeBatch) (int, 
 
 func parseNodeRelayRetryAfter(value string, now time.Time) time.Duration {
 	if seconds, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && seconds > 0 {
-		delay := time.Duration(seconds) * time.Second
-		return time.Duration(math.Min(float64(delay), float64(10*time.Second)))
+		if seconds >= 10 {
+			return 10 * time.Second
+		}
+		return time.Duration(seconds) * time.Second
 	}
 	if retryAt, err := http.ParseTime(value); err == nil {
+		if now.IsZero() {
+			now = time.Now()
+		}
 		delay := retryAt.Sub(now)
+		if delay > 10*time.Second {
+			return 10 * time.Second
+		}
 		if delay > 0 {
-			return time.Duration(math.Min(float64(delay), float64(10*time.Second)))
+			return delay
 		}
 	}
 	return 0
