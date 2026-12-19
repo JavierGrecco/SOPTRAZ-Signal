@@ -121,9 +121,6 @@ func (s *PostgresRelayStore) QueryNodeHistoryContext(
 	return page, nil
 }
 
-
-}
-
 // queryPostgresNodeHistoryPage assumes the caller has already bound trusted
 // tenant_id and device_id transaction settings. RLS independently enforces
 // those settings even if a future query accidentally omits a device predicate.
