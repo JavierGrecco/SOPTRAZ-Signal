@@ -234,6 +234,8 @@ func (h *nodeIngestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="signal-relay"`)
 			writeIngestError(w, http.StatusUnauthorized, "invalid Node credential")
 			return
+		case errors.Is(err, ErrTenantInactive):
+			writeIngestError(w, http.StatusForbidden, "tenant is not active")
 		case errors.Is(err, ErrReplayRejected):
 			writeIngestError(w, http.StatusConflict, "Node batch sequence was replayed or regressed")
 		case errors.Is(err, ErrDuplicateMetricIdentity):
@@ -320,6 +322,8 @@ func (h *nodeIngestHandler) serveNodeHistory(w http.ResponseWriter, r *http.Requ
 			writeIngestError(w, http.StatusBadRequest, "invalid Node history query")
 		case errors.Is(err, ErrNodeHistoryDisabled):
 			writeIngestError(w, http.StatusForbidden, "Node history is disabled by tenant policy")
+		case errors.Is(err, ErrTenantInactive):
+			writeIngestError(w, http.StatusForbidden, "tenant is not active")
 		case errors.Is(err, ErrNodeHistoryOutsideRetention):
 			writeIngestError(w, http.StatusBadRequest, "requested history range is outside tenant retention")
 		case errors.Is(err, ErrCredentialStoreUnavailable), errors.Is(err, ErrRelayStatePersistence):
