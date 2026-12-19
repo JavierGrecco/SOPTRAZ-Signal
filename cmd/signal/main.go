@@ -127,7 +127,7 @@ func runRelay(args []string, stdout, stderr io.Writer) int {
 func runRelayMigratePostgres(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("relay migrate-postgres", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 0 || flags.NFlag() != 0 {
