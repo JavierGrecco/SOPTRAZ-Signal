@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 )
 
 // QueryNodeHistoryContext returns a bounded page belonging only to the device
@@ -100,11 +98,14 @@ func (s *PostgresRelayStore) QueryNodeHistoryContext(
 		"SELECT d.status, t.status FROM signal.devices d JOIN signal.teams t ON t.tenant_id = d.tenant_id AND t.team_id = d.team_id WHERE d.tenant_id = $1::uuid AND d.device_id = $2",
 		tenantID, deviceID,
 	).Scan(&deviceStatus, &teamStatus)
-	if errors.Is(err, sql.ErrNoRows) || deviceStatus != "active" || teamStatus != "active" {
+	if errors.Is(err, sql.ErrNoRows) {
 		return NodeHistoryPage{}, ErrInvalidNodeCredential
 	}
 	if err != nil {
 		return NodeHistoryPage{}, fmt.Errorf("%w: resolve Node history device/team: %v", ErrRelayStatePersistence, err)
+	}
+	if deviceStatus != "active" || teamStatus != "active" {
+		return NodeHistoryPage{}, ErrInvalidNodeCredential
 	}
 	if err := setPostgresLocalSetting(ctx, tx, "signal.device_id", deviceID); err != nil {
 		return NodeHistoryPage{}, fmt.Errorf("%w: scope history device: %v", ErrRelayStatePersistence, err)
