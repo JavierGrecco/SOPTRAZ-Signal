@@ -387,6 +387,7 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	relayURL := flags.String("relay-url", "", "optional HTTPS Relay origin; remote forwarding is disabled when empty")
 	relayTokenFile := flags.String("relay-token-file", "", "private raw token or credential-enrollment JSON file")
 	relayCABundle := flags.String("relay-ca-bundle", "", "optional PEM CA bundle for a private Relay certificate authority")
+	relayOutboxFile := flags.String("relay-outbox-file", "", "optional private file for durable latest-snapshot delivery")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -404,8 +405,8 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if strings.TrimSpace(*relayURL) == "" {
-		if strings.TrimSpace(*relayTokenFile) != "" || strings.TrimSpace(*relayCABundle) != "" {
-			_, _ = fmt.Fprintln(stderr, "--relay-token-file and --relay-ca-bundle require --relay-url")
+		if strings.TrimSpace(*relayTokenFile) != "" || strings.TrimSpace(*relayCABundle) != "" || strings.TrimSpace(*relayOutboxFile) != "" {
+			_, _ = fmt.Fprintln(stderr, "--relay-token-file, --relay-ca-bundle and --relay-outbox-file require --relay-url")
 			return 2
 		}
 	} else if strings.TrimSpace(*relayTokenFile) == "" {
@@ -448,6 +449,16 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 		}
 		defer relayClient.CloseIdleConnections()
 		frameSender = relayClient
+		if strings.TrimSpace(*relayOutboxFile) != "" {
+			relayOutbox, err := relay.OpenFileNodeOutbox(*relayOutboxFile, strings.TrimSpace(*deviceID))
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "open durable Node outbox: %v\n", err)
+				return 2
+			}
+			defer func() { _ = relayOutbox.Close() }()
+			frameSender = relay.NewDurableNodeRelaySender(relayClient, relayOutbox)
+			_, _ = fmt.Fprintf(stderr, "durable latest-snapshot outbox enabled: %s\n", *relayOutboxFile)
+		}
 	}
 
 	ctx, stop := signals.NotifyContext(context.Background(), relayShutdownSignals()...)
@@ -631,8 +642,8 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal validate-observation <file|->")
 	_, _ = fmt.Fprintln(w, "  signal import-pc-check <file|-> <device-id>")
 	_, _ = fmt.Fprintln(w, "  signal import-soptraz-telemetry [--ndjson] [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>]] <file|-> <device-id> <platform> <architecture>")
-	_, _ = fmt.Fprintln(w, "  signal watch-soptraz-telemetry [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>]] <device-id> <platform> <architecture> (NDJSON stdin)")
-	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
+	_, _ = fmt.Fprintln(w, "  signal watch-soptraz-telemetry [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>] [--relay-outbox-file <private-file>]] <device-id> <platform> <architecture> (NDJSON stdin)")
+	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>] [--relay-outbox-file <private-file>] ]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
 	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem> [--allow-remote] [--phonebox-publish]")
@@ -647,6 +658,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Device ID, platform and architecture are explicit arguments; input remains local.")
 	_, _ = fmt.Fprintln(w, "Optional Relay forwarding uses the per-node credential and verified HTTPS; NDJSON sends only its latest complete snapshot.")
 	_, _ = fmt.Fprintln(w, "watch-soptraz-telemetry reads a live NDJSON stream from stdin; it forwards every validated snapshot with an increasing per-process Relay sequence when explicitly configured.")
+	_, _ = fmt.Fprintln(w, "optional --relay-outbox-file keeps only the latest unacknowledged snapshot on private local storage; it is not a history queue.")
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
 	_, _ = fmt.Fprintln(w, "and publishes one bounded summary to the local PhoneBox Agent.")
 	_, _ = fmt.Fprintln(w, "relay credential manages local per-node credentials; enroll/rotate prints the token once.")

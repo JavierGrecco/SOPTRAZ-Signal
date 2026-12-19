@@ -13,17 +13,17 @@ The current `main` branch exposes one-shot commands such as:
 
 These are diagnostic snapshots, not a continuous telemetry stream. Signal's first SOPTRAZ adapter imports an explicitly exported JSON report. It preserves source report identity/version and does not launch heavyweight diagnostics on a short polling loop.
 
-### Future live feed
+### Live feed (implemented)
 
-A future SOPTRAZ output contract may expose read-only samples, for example:
+SOPTRAZ Field `main` now exposes read-only samples through:
 
 ```sh
 soptraz telemetry watch --interval 10s --format ndjson
 ```
 
-This is a **proposed interface, not an existing command**. Its implementation belongs in SOPTRAZ Field, reusing Field collectors and platform coverage semantics. Signal consumes that public NDJSON contract; it must not duplicate platform-specific collection logic.
+The versioned `soptraz.telemetry.v1` contract is implemented in [SOPTRAZ PR #151](https://github.com/JavierGrecco/SOPTRAZ/pull/151) and the Signal importer/stream consumer in [Signal PR #19](https://github.com/JavierGrecco/SOPTRAZ-Signal/pull/19); both are merged. The exporter reuses Field collectors and platform coverage semantics. Signal consumes the public NDJSON contract and does not duplicate platform-specific collection logic. See [SOPTRAZ telemetry runbook](SOPTRAZ_TELEMETRY.md) and [Node guide](NODE.md).
 
-SOPTRAZ issue [#146 — guided baseline and before/after performance comparison](https://github.com/JavierGrecco/SOPTRAZ/issues/146) is related. The issue body describes activity modules that were not present in the reviewed `main` tree. Signal therefore depends only on published CLI/schema contracts and not on those internal module names. The separate telemetry export request is [SOPTRAZ #149](https://github.com/JavierGrecco/SOPTRAZ/issues/149).
+SOPTRAZ issue [#146 — guided baseline and before/after performance comparison](https://github.com/JavierGrecco/SOPTRAZ/issues/146) is related. The issue body describes activity modules that were not present in the reviewed `main` tree. Signal therefore depends only on published CLI/schema contracts and not on those internal module names. The separate telemetry export request [SOPTRAZ #149](https://github.com/JavierGrecco/SOPTRAZ/issues/149) was delivered through PR #151.
 
 ### Compatibility policy
 
