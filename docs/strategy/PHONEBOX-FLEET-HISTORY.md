@@ -104,7 +104,7 @@ Selected PhoneBox display computer
 
 The Edge Companion runs beside every PhoneBox Agent whose metrics are collected. The Display Bridge runs only on each selected PhoneBox host that should present history. They may be one executable with separate modes, but must use distinct credentials and permission scopes. Both local roles must run as the same OS account as their co-located PhoneBox Agent on Windows/Linux Agent 0.11.8+.
 
-The first local PhoneBox-to-Signal adapter and single-host fleet publisher already exist in Signal, but are not live-certified. The code allow-list currently admits only Agent 0.11.7. That version has been source-inspected but not tested against an installed Agent. PhoneBox 0.11.8 was published on 2026-12-19 and its local-peer hardening has not been validated with Signal; do not add 0.11.8 to the allow-list or claim compatibility until we have real, sanitized fixtures and smoke tests.
+The first local PhoneBox-to-Signal adapter and single-host fleet publisher already exist in Signal, but are not live-certified. The code allow-list admits Agent 0.11.7 and 0.11.8 after source review, but neither has been tested against an installed Agent. The seven PC fields used by Signal are unchanged in 0.11.8; the optional battery field is ignored. Do not claim either version is live-certified until we have real, sanitized fixtures and smoke tests.
 
 **Important 0.11.8 deployment constraint:** on Windows and Linux, the updated Agent's loopback listener refuses connections from programs owned by a different OS account. The local Signal collector and the local Signal-to-PhoneBox publisher therefore need to run as the same OS user as PhoneBox Agent. A system-wide Relay service running under a separate service account must not directly read or push to that Agent. Do not weaken or bypass PhoneBox's LocalPeer check. macOS behaviour is different and must be tested separately.
 
@@ -231,7 +231,7 @@ Measure adoption through reproducible installs, active self-hosted deployments, 
 
 Already present on Signal's current main branch:
 
-- PhoneBox 0.11.7 loopback reader with a strict version gate and a conservative allow-list of PC metrics (source-inspected, not live-certified);
+- PhoneBox 0.11.7/0.11.8 loopback reader with a strict version gate and a conservative allow-list of PC metrics (source-reviewed, not live-certified);
 - optional remote Node forwarding with per-node credentials and verified TLS;
 - local single-host fleet publication to PhoneBox using a bounded, expiring pushed value;
 - a declarative PhoneBox plugin that reads only `soptraz.signal.fleet`;
@@ -252,7 +252,7 @@ Track the backend foundation in [Signal issue #23](https://github.com/JavierGrec
 
 ## 8. Operational compatibility note — PhoneBox 0.11.8
 
-PhoneBox Agent 0.11.8 is the latest release checked on 2026-12-19. Its release notes and upstream PR #2067 add local-peer checks on Windows and Linux, refusing loopback clients owned by another OS account. The Signal implementation remains pinned to 0.11.7 until 0.11.8 has been tested live; source review alone is not a compatibility test.
+PhoneBox Agent 0.11.8 is the latest release checked on 2026-12-19. Its release notes and upstream PR #2067 add local-peer checks on Windows and Linux, refusing loopback clients owned by another OS account. The Signal implementation allows 0.11.7 and 0.11.8 after source review; neither is live-certified. Source review alone is not a compatibility test.
 
 This has an architectural consequence, not just a version bump: the local reader and local history publisher must be a per-host companion running under PhoneBox Agent's account. The central Relay remains remote and TLS-authenticated. Never expose the PhoneBox local port, run a workaround as another user, proxy the Agent API to the network, or weaken the upstream local-peer protection.
 
