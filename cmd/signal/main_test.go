@@ -489,6 +489,40 @@ func TestRelayMigratePostgresRequiresSeparateMigrationDSN(t *testing.T) {
 	}
 }
 
+func TestRelayRetentionRequiresDedicatedDatabaseURL(t *testing.T) {
+	t.Setenv("SIGNAL_RETENTION_DATABASE_URL", "")
+	t.Setenv("SIGNAL_DATABASE_URL", "postgres://runtime:secret@localhost/signal?sslmode=disable")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"relay", "retention", "purge", "--tenant-id", "00000000-0000-0000-0000-000000000001"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "SIGNAL_RETENTION_DATABASE_URL") {
+		t.Fatalf("retention command without dedicated DSN: exit=%d stderr=%s", code, stderr.String())
+	}
+}
+
+func TestRelayRetentionValidatesBoundsBeforeConnecting(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "missing tenant", args: []string{"relay", "retention", "purge"}, want: "canonical lowercase UUID"},
+		{name: "invalid tenant", args: []string{"relay", "retention", "purge", "--tenant-id", "tenant-a"}, want: "canonical lowercase UUID"},
+		{name: "batch size too large", args: []string{"relay", "retention", "purge", "--tenant-id", "00000000-0000-0000-0000-000000000001", "--batch-size", "5001"}, want: "batch-size must be between"},
+		{name: "zero batch count", args: []string{"relay", "retention", "purge", "--tenant-id", "00000000-0000-0000-0000-000000000001", "--max-batches", "0"}, want: "max-batches must be between"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(test.args, &stdout, &stderr); code != 2 {
+				t.Fatalf("exit = %d, want 2; stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+			}
+			if !strings.Contains(stderr.String(), test.want) {
+				t.Fatalf("stderr=%q, want substring %q", stderr.String(), test.want)
+			}
+		})
+	}
+}
+
 func TestRelayAdminRequiresDedicatedAdminDatabaseURL(t *testing.T) {
 	t.Setenv("SIGNAL_ADMIN_DATABASE_URL", "")
 	t.Setenv("SIGNAL_DATABASE_URL", "postgres://runtime:secret@localhost/signal?sslmode=disable")
