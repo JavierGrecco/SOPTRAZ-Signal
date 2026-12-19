@@ -230,7 +230,7 @@ func TestRelayPhoneBoxPublisherLogsTransientFailureAndStops(t *testing.T) {
 	lastSeen := time.Now().UTC()
 	source := &testRelayFleetSource{summary: model.FleetSummary{
 		SchemaVersion: model.FleetSummarySchemaV1,
-		GeneratedAt: lastSeen,
+		GeneratedAt:   lastSeen,
 		Nodes: []model.FleetNodeSummary{{
 			DeviceID: "device-01", Status: model.FleetNodeOnline, LastSeen: &lastSeen,
 			Metrics: []model.FleetMetric{}, Findings: []model.Finding{},
