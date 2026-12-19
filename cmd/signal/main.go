@@ -61,6 +61,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "import-soptraz-telemetry":
 		return runImportSOPTRAZTelemetry(args[1:], stdout, stderr)
+	case "watch-soptraz-telemetry":
+		return runWatchSOPTRAZTelemetry(args[1:], os.Stdin, stdout, stderr)
 	case "import-pc-check":
 		if len(args) != 3 {
 			_, _ = fmt.Fprintln(stderr, "usage: signal import-pc-check <file|-> <device-id>")
@@ -629,6 +631,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal validate-observation <file|->")
 	_, _ = fmt.Fprintln(w, "  signal import-pc-check <file|-> <device-id>")
 	_, _ = fmt.Fprintln(w, "  signal import-soptraz-telemetry [--ndjson] [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>]] <file|-> <device-id> <platform> <architecture>")
+	_, _ = fmt.Fprintln(w, "  signal watch-soptraz-telemetry [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>]] <device-id> <platform> <architecture> (NDJSON stdin)")
 	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
@@ -643,6 +646,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "import-soptraz-telemetry validates soptraz.telemetry.v1 snapshots or bounded NDJSON.")
 	_, _ = fmt.Fprintln(w, "Device ID, platform and architecture are explicit arguments; input remains local.")
 	_, _ = fmt.Fprintln(w, "Optional Relay forwarding uses the per-node credential and verified HTTPS; NDJSON sends only its latest complete snapshot.")
+	_, _ = fmt.Fprintln(w, "watch-soptraz-telemetry reads a live NDJSON stream from stdin; it forwards every validated snapshot with an increasing per-process Relay sequence when explicitly configured.")
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
 	_, _ = fmt.Fprintln(w, "and publishes one bounded summary to the local PhoneBox Agent.")
 	_, _ = fmt.Fprintln(w, "relay credential manages local per-node credentials; enroll/rotate prints the token once.")
