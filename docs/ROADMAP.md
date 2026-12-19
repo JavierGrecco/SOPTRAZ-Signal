@@ -73,7 +73,7 @@ Tracking issue: [#23 — tenant isolation, RBAC and transactional storage](https
 - [x] Add bounded device self-history reads with tenant/device RLS, stable cursor pagination and tenant retention checks.
 - [x] Add one-off physical retention purge with a separate non-BYPASSRLS identity, bounded chunks and audit events.
 - [x] Add a real PostgreSQL 17 schema/RLS integration test covering two tenants, role-limited access, transactional rollback, history pagination, retention and administration.
-- [x] Enforce active tenant status on PostgreSQL ingest and device-history reads (December 19, 2026).
+- [x] Enforce active tenant status on PostgreSQL ingest and device-history reads; block new team creation in inactive tenants and device enrollment into inactive tenants/teams while leaving credential rotation/revocation available for recovery (December 19, 2026).
 
 ### Still required before production multi-tenant use
 
