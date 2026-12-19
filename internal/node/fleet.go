@@ -87,9 +87,10 @@ func BuildSingleHostFleetSummary(
 
 	var findings []model.Finding
 	if len(diagnosticObservations) > 0 {
-		findings, err = buildSOPTRAZContextFindings(snapshot, generatedAt.UTC())
-		if err != nil {
-			return model.FleetSummary{}, err
+		var findingsErr error
+		findings, findingsErr = buildSOPTRAZContextFindings(snapshot, generatedAt.UTC())
+		if findingsErr != nil {
+			return model.FleetSummary{}, findingsErr
 		}
 	}
 	lastSeen = lastSeen.UTC()
