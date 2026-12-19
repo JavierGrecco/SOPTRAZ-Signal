@@ -2,13 +2,13 @@
 
 ## 1. Responsibility boundaries
 
-Signal is an integration and evidence-correlation layer, not a replacement diagnostic engine.
+Signal is the persistent history and fleet-context companion for PhoneBox first, not a replacement monitor or diagnostic engine.
 
-- **SOPTRAZ Field** owns local technical diagnostics, source-specific interpretation, evidence and intervention records.
-- **PhoneBox** owns its own readers, panel state, widgets and notifications.
-- **Signal** owns adapters, transport, provenance normalization, correlation, fleet aggregation and output adapters.
+- **PhoneBox** owns live PC readers, panel state, widgets, notifications, controls and automation.
+- **Signal** owns durable observation history, source provenance, retention, authenticated transport, bounded history queries and the local history-to-widget bridge.
+- **SOPTRAZ Field** owns deeper technical diagnostics and is an optional enrichment source, not a dependency of the core PhoneBox history workflow.
 
-SOPTRAZ Field must remain fully operational without Signal. Signal must remain operational without PhoneBox. PhoneBox is integrated as an optional source and presentation target, not vendored or forked.
+PhoneBox is the primary user-facing surface but remains optional at runtime: it works with Signal disabled, and Signal history/API remains useful without a PhoneBox panel. Neither repository is forked or vendored.
 
 ## 2. Deployment units
 
@@ -16,8 +16,8 @@ SOPTRAZ Field must remain fully operational without Signal. Signal must remain o
 
 One node runs on each computer whose observations are to be reported. It has narrowly scoped source adapters:
 
-1. **PhoneBox local-state adapter (optional):** reads the local agent over loopback. It extracts only the allow-listed `pc` fields from `GET /api/state`; it does not retain the full response.
-2. **SOPTRAZ adapter:** imports an explicitly supplied `pc-check --json` diagnostic report or a versioned `soptraz.telemetry.v1` snapshot/NDJSON stream. The telemetry adapter validates the public contract without importing SOPTRAZ Go packages; device ID, platform and architecture are supplied explicitly because Field intentionally omits host identity. `signal import-soptraz-telemetry` handles a finite snapshot or bounded NDJSON file/stdin import and, when explicitly enabled, forwards only the latest complete snapshot to Relay. `signal watch-soptraz-telemetry` consumes a live NDJSON stream from stdin, validates and emits each complete snapshot locally, and forwards every fresh snapshot as its own Relay batch using one per-process session and monotonically increasing sequence. Both modes use the Node per-device credential and verified HTTPS; neither sends anything without explicit Relay flags. The streaming mode has bounded per-record memory and a maximum one-request-per-second send rate. Signal PR #20 adds an optional per-Node latest-snapshot outbox on `main`; without that flag, a network failure stops delivery and no durable offline queue exists. The outbox coalesces newer snapshots and is not historical storage. Neither mode executes Field or repeatedly runs a diagnostic.
+1. **PhoneBox local-state adapter (primary first-party input):** reads the local Agent over loopback. It extracts only the allow-listed `pc` fields from `GET /api/state`; it does not retain the full response. The companion must run under the Agent's OS account on Windows/Linux PhoneBox 0.11.8+.
+2. **SOPTRAZ adapter (optional enrichment):** imports an explicitly supplied `pc-check --json` diagnostic report or a versioned `soptraz.telemetry.v1` snapshot/NDJSON stream. The telemetry adapter validates the public contract without importing SOPTRAZ Go packages; device ID, platform and architecture are supplied explicitly because Field intentionally omits host identity. `signal import-soptraz-telemetry` handles a finite snapshot or bounded NDJSON file/stdin import and, when explicitly enabled, forwards only the latest complete snapshot to Relay. `signal watch-soptraz-telemetry` consumes a live NDJSON stream from stdin, validates and emits each complete snapshot locally, and forwards every fresh snapshot as its own Relay batch using one per-process session and monotonically increasing sequence. Both modes use the Node per-device credential and verified HTTPS; neither sends anything without explicit Relay flags. The streaming mode has bounded per-record memory and a maximum one-request-per-second send rate. Signal PR #20 adds an optional per-Node latest-snapshot outbox on `main`; without that flag, a network failure stops delivery and no durable offline queue exists. The outbox coalesces newer snapshots and is not historical storage. Neither mode executes Field or repeatedly runs a diagnostic.
 3. **Other adapters:** future sources must declare the same provenance, coverage, scope and privacy metadata.
 
 A node converts each usable scalar into a versioned Observation. The `watch-phonebox` command polls PhoneBox, validates each batch, keeps the latest observations in a bounded in-memory store and writes a self-contained JSON-array frame to stdout. The one-shot `publish-fleet` path additionally imports a report explicitly supplied by the operator, validates device ID/platform/architecture metadata, builds a bounded single-host fleet summary and posts it to the local PhoneBox Agent. This metadata match is not proof of physical identity; the report remains one-shot diagnostic context and is not treated as independent corroboration.
@@ -36,7 +36,7 @@ The Relay is the trust boundary for multi-machine aggregation:
 - rejects replayed or stale sessions;
 - keeps the latest accepted state per device in the first release;
 - produces an allow-listed fleet summary;
-- optionally forwards that summary to a PhoneBox agent on the same host.
+- currently offers an opt-in legacy loopback summary publisher on the Relay host; for remote multi-host history, the target design is a per-host companion which pulls authorized history and pushes to its co-located Agent.
 
 PostgreSQL history and finite tenant retention are now implemented as an opt-in path, with a bounded device self-history API and one-off physical purge. SOPTRAZ remains the owner of diagnostic reports and intervention evidence. The current implementation is not yet a production multi-tenant fleet service: human/operator authentication, team/fleet authorization and history, multi-Relay concurrency, backup/restore, file-store migration and independent security review remain open gates.
 
@@ -44,26 +44,28 @@ PostgreSQL history and finite tenant retention are now implemented as an opt-in 
 
 ```mermaid
 flowchart LR
-  subgraph Host["Each managed computer"]
-    S["SOPTRAZ Field reports"]
-    P["PhoneBox local agent /api/state"]
-    N["Signal Node"]
-    S --> N
-    P -->|"loopback; pc allow-list"| N
+  subgraph Host["Each PhoneBox host"]
+    PB["PhoneBox Agent"]
+    C["Signal local companion"]
+    W["Declarative Signal widget"]
+    PB -->|"loopback: pc allow-list"| C
+    C -->|"loopback: bounded push value"| PB
+    PB --> W
   end
-  N -->|"optional: verified TLS + per-node credential"| R["Signal Relay"]
-  R --> F["Validated fleet state"]
-  F -->|"loopback POST /api/push"| PB["PhoneBox on relay host"]
-  PB --> W["Declarative Signal widget"]
+  C -->|"verified TLS + per-device credential"| R["Signal Relay"]
+  R --> DB["PostgreSQL history"]
+  DB -->|"scoped read-only history query"| C
+  F["Optional SOPTRAZ Field"] -->|"versioned diagnostic enrichment"| R
 ```
 
-The diagram shows the logical integration topology, not a certification of a live production deployment. Today, the Node can run locally, emit NDJSON frames, execute a one-shot local PhoneBox publish, or forward observations to the opt-in TLS Relay. PostgreSQL mode provides shared transactional ingest and device self-history, but no two-Relay or physical multi-node deployment has been certified. PhoneBox remains an optional presentation target.
+The diagram is the **target PhoneBox-first topology**, not a claim that the long-running companion or historical widget already ships. Today, Signal provides the local PhoneBox reader, Node forwarding, transactional PostgreSQL ingest and device self-history; it does not yet provide the per-host resident companion, separate read-only history credential or historical push projection. The current code allow-list admits 0.11.7 only (source-inspected, not live-certified). PhoneBox 0.11.8's Windows/Linux local-peer rule requires the collector/publisher to share the Agent's OS account.
 
 ## 4. Runtime separation
 
 - Node polling and transport are independent from the PhoneBox panel's refresh cycle.
-- A local PhoneBox source is polled through loopback only. Signal does not use the PhoneBox phone key, webhook key or config file.
-- The Relay's optional PhoneBox output is also loopback-only and refreshes the fixed `soptraz.signal.fleet` push key with a 90-second TTL. It is opt-in with `--phonebox-publish`, runs at a bounded 10-second-to-1-minute interval (30 seconds by default), and never uses a PhoneBox webhook key. A failed push logs an error; the next interval retries the current state, not a historical queue.
+- The local PhoneBox source is polled through loopback only. Signal does not use the PhoneBox phone key, webhook key or config file.
+- PhoneBox 0.11.8 on Windows/Linux refuses loopback callers from a different OS account. The future companion must therefore run as the same OS user as the Agent; do not route around LocalPeer or expose the settings port.
+- The Relay's legacy optional PhoneBox output remains loopback-only and refreshes the fixed `soptraz.signal.fleet` key with a 90-second TTL. It is opt-in with `--phonebox-publish`; on Agent 0.11.8 Windows/Linux the Relay process must share the Agent's OS account. This current latest-summary publisher is not the planned per-host historical bridge.
 - The declarative PhoneBox widget has no network, process execution or secret access. It renders only a declared pushed key.
 - Other presentation targets can be added without changing source collectors or the observation contract.
 
