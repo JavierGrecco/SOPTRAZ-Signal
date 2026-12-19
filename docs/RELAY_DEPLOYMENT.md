@@ -116,6 +116,20 @@ signal import-soptraz-telemetry --ndjson \
 
 The watch command itself writes NDJSON to stdout; shell redirection creates the file. Signal imports a finite stream, not a live tail. It validates the complete input (maximum 2 MiB and 256 snapshots) and preserves each snapshot in local output. Because Relay is a latest-state store, it forwards only the final complete snapshot, and only when every metric is no more than 5 minutes old or 30 seconds in the future. When the final snapshot is stale or future-dated, local output is still emitted, Relay forwarding is skipped and the importer exits non-zero. There is no historical time-series storage or durable offline queue in this path.
 
+For continuous operation on the measured computer, use a live pipe rather than importing a completed file:
+
+```sh
+set -o pipefail
+soptraz telemetry watch --interval 10s --format ndjson |
+  signal watch-soptraz-telemetry \\
+    --relay-url https://relay.example.internal:8443 \\
+    --relay-token-file ./workstation-01.credential.json \\
+    --relay-ca-bundle ./relay-ca.pem \\
+    workstation-01 linux amd64
+```
+
+`watch-soptraz-telemetry` reads one complete snapshot at a time from stdin, emits its validated observation batch locally, and forwards every fresh sample as an independent Relay batch. One process keeps a single session and strictly increasing sequence across those batches. Relay forwarding is capped at one request per second (Field's minimum watch interval is 10 seconds), requires the same per-device credential and verified TLS, and stops on malformed input, stale/future measurements or a failed bounded send. The pipe does not create an offline queue; after restart the Node starts a new Relay session and only new samples are delivered. Ctrl+C stops the pipeline. Without Relay flags, the command only converts the incoming stream locally and performs no network I/O.
+
 Do not substitute repeated `pc-check --json` diagnostics for this telemetry exporter. The exporter is intentionally a separate read-only contract and excludes diagnostic findings and detailed process data.
 
 ## 5. Optional local PhoneBox fleet output
