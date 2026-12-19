@@ -33,9 +33,11 @@ The first useful workflow is PhoneBox history:
 3. Preserve source, Agent/adapter version, observed/collection/receive times, metric unit, availability and limitations.
 4. Query the authenticated device's bounded 24-hour or 7-day history and downsample it for PhoneBox's push-value limit.
 5. Publish the result to the local PhoneBox Agent using a declarative, read-only widget.
-6. Later, when operator identity and team authorization exist, offer fleet history and incident evidence packets.
+6. The technical vertical slice is device self-history. The adoption-facing milestone is a PhoneBox fleet-history panel on a selected display host: last report/freshness for several authorized devices, with a 24-hour or 7-day drill-down.
 
-SOPTRAZ Field is an optional source of deeper one-shot or continuous diagnostic context. The main PhoneBox experience must function without it.
+The fleet view requires a presentation bridge under the same OS account as the display host's PhoneBox Agent, a separate read-only team-scoped credential, and human/operator RBAC. Do not reuse Node ingest credentials as panel credentials or release a multi-device read API before cross-tenant/team negative tests pass.
+
+SOPTRAZ Field is an optional source of deeper one-shot or continuous diagnostic context. The main PhoneBox history experience must function without it.
 
 Do not begin with a generic dashboard builder. The first UX should answer a real troubleshooting question with a compact device timeline and incident/evidence view.
 
@@ -47,7 +49,7 @@ Build:
 - Persistent history for a deliberately small set of PhoneBox PC metrics.
 - A local same-user companion that reads PhoneBox locally and pushes historical projections back locally.
 - A PhoneBox declarative widget for bounded historical ranges, freshness and gaps.
-- A device self-history path first; team/fleet views only after human operator RBAC.
+- A device self-history path as the technical vertical slice, then a PhoneBox fleet-history panel only after human/operator RBAC and team-scoped read credentials.
 
 Do not build:
 - Another PhoneBox-like live monitor, generic dashboard editor, touch-control framework or rules engine.
