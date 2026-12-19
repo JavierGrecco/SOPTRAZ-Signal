@@ -334,3 +334,121 @@ func TestImportSOPTRAZTelemetryKeepsStaleSnapshotLocalAndDoesNotForward(t *testi
 		t.Fatalf("missing stale-snapshot explanation: %s", stderr.String())
 	}
 }
+
+func TestImportSOPTRAZTelemetryEndToEndPersistsThroughProductionRelay(t *testing.T) {
+	root := t.TempDir()
+	credentials, err := relay.OpenFileCredentialStore(filepath.Join(root, "credentials.json"))
+	if err != nil {
+		t.Fatalf("OpenFileCredentialStore() error = %v", err)
+	}
+	defer func() { _ = credentials.Close() }()
+
+	statePath := filepath.Join(root, "relay-state.json")
+	state, err := relay.OpenFileRelayStateStore(statePath)
+	if err != nil {
+		t.Fatalf("OpenFileRelayStateStore() error = %v", err)
+	}
+	defer func() { _ = state.Close() }()
+
+	issuedAt := time.Now().UTC().Add(-time.Minute)
+	token, err := credentials.Enroll("device-e2e", issuedAt)
+	if err != nil {
+		t.Fatalf("Enroll() error = %v", err)
+	}
+	tokenPath := filepath.Join(root, "device-e2e.token")
+	if err := os.WriteFile(tokenPath, []byte(token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	handler, err := relay.NewNodeIngestHandler(relay.NodeIngestConfig{
+		Verifier: credentials,
+		State:    state,
+		Clock:    time.Now,
+	})
+	if err != nil {
+		t.Fatalf("NewNodeIngestHandler() error = %v", err)
+	}
+	server := httptest.NewTLSServer(handler)
+
+	caPath := filepath.Join(root, "relay-ca.pem")
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+		server.Close()
+		t.Fatal(err)
+	}
+
+	sampleAt := time.Now().UTC().Add(-10 * time.Second).Truncate(time.Second).Format(time.RFC3339)
+	snapshot := strings.ReplaceAll(cliTelemetrySnapshot, "2026-12-19T12:00:00Z", sampleAt)
+	snapshotPath := filepath.Join(root, "telemetry.json")
+	if err := os.WriteFile(snapshotPath, []byte(snapshot), 0o600); err != nil {
+		server.Close()
+		t.Fatal(err)
+	}
+
+	var stdout, stderr strings.Builder
+	code := run([]string{
+		"import-soptraz-telemetry",
+		"--relay-url", server.URL,
+		"--relay-token-file", tokenPath,
+		"--relay-ca-bundle", caPath,
+		snapshotPath, "device-e2e", "linux", "amd64",
+	}, &stdout, &stderr)
+	server.Close()
+	if code != 0 {
+		t.Fatalf("import command exit=%d stderr=%s", code, stderr.String())
+	}
+
+	var local []model.Observation
+	if err := json.Unmarshal([]byte(stdout.String()), &local); err != nil {
+		t.Fatalf("decode local observation output: %v", err)
+	}
+	if len(local) != soptraz.TelemetryV1MetricCount {
+		t.Fatalf("local observations = %d, want %d", len(local), soptraz.TelemetryV1MetricCount)
+	}
+
+	accepted, err := state.Snapshot()
+	if err != nil {
+		t.Fatalf("Relay state Snapshot() error = %v", err)
+	}
+	if len(accepted) != 1 {
+		t.Fatalf("Relay devices = %d, want 1", len(accepted))
+	}
+	if accepted[0].DeviceID != "device-e2e" || accepted[0].Sequence != 1 || accepted[0].LastSeen.IsZero() {
+		t.Fatalf("unexpected accepted Relay state: %+v", accepted[0])
+	}
+	if len(accepted[0].Observations) != soptraz.TelemetryV1MetricCount {
+		t.Fatalf("persisted observations = %d, want %d", len(accepted[0].Observations), soptraz.TelemetryV1MetricCount)
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("close Relay state store: %v", err)
+	}
+
+	reopened, err := relay.OpenFileRelayStateStore(statePath)
+	if err != nil {
+		t.Fatalf("reopen persisted Relay state: %v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	persisted, err := reopened.Snapshot()
+	if err != nil {
+		t.Fatalf("reopened Relay state Snapshot() error = %v", err)
+	}
+	if len(persisted) != 1 || persisted[0].DeviceID != "device-e2e" || len(persisted[0].Observations) != soptraz.TelemetryV1MetricCount {
+		t.Fatalf("telemetry was not durably persisted by production Relay: %+v", persisted)
+	}
+
+	foundMemory := false
+	for _, observation := range persisted[0].Observations {
+		if observation.Asset.DeviceID != "device-e2e" || observation.Asset.Platform != "linux" || observation.Asset.Architecture != "amd64" {
+			t.Fatalf("persisted observation has incorrect explicit identity: %+v", observation.Asset)
+		}
+		if observation.Metric.Name == "system.memory.used_percent" {
+			foundMemory = true
+			if string(observation.Metric.Value) != "60.5" || observation.Metric.Unit != "percent" {
+				t.Fatalf("persisted memory metric = %s %s, want 60.5 percent", observation.Metric.Value, observation.Metric.Unit)
+			}
+		}
+	}
+	if !foundMemory {
+		t.Fatal("persisted Relay state did not include system.memory.used_percent")
+	}
+}
