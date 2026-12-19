@@ -77,7 +77,7 @@ func NewNodeRelayClient(config NodeRelayClientConfig) (*NodeRelayClient, error) 
 		return nil, fmt.Errorf("parse Relay endpoint: %w", err)
 	}
 	if endpoint.Scheme != "https" || endpoint.Host == "" ||
-		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" ||
+		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" ||
 		(endpoint.Path != "" && endpoint.Path != "/") || endpoint.RawPath != "" {
 		return nil, errors.New("Relay endpoint must be an origin-only HTTPS URL without credentials, path, query or fragment")
 	}
