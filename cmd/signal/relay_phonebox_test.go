@@ -86,6 +86,20 @@ func TestPublishRelayFleetSnapshotPushesDerivedStateToLoopbackPhoneBox(t *testin
 	}
 	defer func() { _ = store.Close() }()
 
+	credentials, err := relay.OpenFileCredentialStore(filepath.Join(t.TempDir(), "credentials.json"))
+	if err != nil {
+		t.Fatalf("OpenFileCredentialStore() error = %v", err)
+	}
+	defer func() { _ = credentials.Close() }()
+	for _, deviceID := range []string{"device-01", "device-02", "device-03"} {
+		if _, err := credentials.Enroll(deviceID, now.Add(-time.Hour)); err != nil {
+			t.Fatalf("enroll %s: %v", deviceID, err)
+		}
+	}
+	if err := credentials.Revoke("device-03", now); err != nil {
+		t.Fatalf("revoke device-03: %v", err)
+	}
+
 	batch := relay.NodeBatch{
 		SchemaVersion: relay.NodeBatchSchemaV1,
 		DeviceID:      "device-01",
@@ -112,6 +126,14 @@ func TestPublishRelayFleetSnapshotPushesDerivedStateToLoopbackPhoneBox(t *testin
 	}
 	if err := store.Accept(batch, now); err != nil {
 		t.Fatalf("accept initial Node state: %v", err)
+	}
+	revokedBatch := batch
+	revokedBatch.DeviceID = "device-03"
+	revokedBatch.Observations = append([]model.Observation(nil), batch.Observations...)
+	revokedBatch.Observations[0].ID = "obs-revoked"
+	revokedBatch.Observations[0].Asset.DeviceID = "device-03"
+	if err := store.Accept(revokedBatch, now); err != nil {
+		t.Fatalf("accept pre-revocation Node state: %v", err)
 	}
 
 	received := make(chan model.FleetSummary, 1)
@@ -159,20 +181,26 @@ func TestPublishRelayFleetSnapshotPushesDerivedStateToLoopbackPhoneBox(t *testin
 	if err != nil {
 		t.Fatalf("NewClient(loopback port) error = %v", err)
 	}
-	if err := publishRelayFleetSnapshot(context.Background(), store, client, now.Add(10*time.Second)); err != nil {
+	source := relayCredentialBackedFleetSource{state: store, credentials: credentials}
+	if err := publishRelayFleetSnapshot(context.Background(), source, client, now.Add(10*time.Second)); err != nil {
 		t.Fatalf("publishRelayFleetSnapshot() error = %v", err)
 	}
 	summary := <-received
-	if len(summary.Nodes) != 1 {
-		t.Fatalf("published nodes = %d, want 1", len(summary.Nodes))
+	if len(summary.Nodes) != 2 {
+		t.Fatalf("published nodes = %d, want 2 active credentials (revoked excluded)", len(summary.Nodes))
 	}
-	node := summary.Nodes[0]
-	if node.DeviceID != "device-01" || node.Status != model.FleetNodeOnline {
-		t.Fatalf("published node identity/status = %q/%q", node.DeviceID, node.Status)
+	active := summary.Nodes[0]
+	if active.DeviceID != "device-01" || active.Status != model.FleetNodeOnline {
+		t.Fatalf("published active node identity/status = %q/%q", active.DeviceID, active.Status)
 	}
-	if len(node.Metrics) != 1 || string(node.Metrics[0].Value) != "42" ||
-		!node.Metrics[0].ObservedAt.Equal(now.Add(-time.Second)) {
-		t.Fatalf("published metric changed source value/timestamp: %+v", node.Metrics)
+	if len(active.Metrics) != 1 || string(active.Metrics[0].Value) != "42" ||
+		!active.Metrics[0].ObservedAt.Equal(now.Add(-time.Second)) {
+		t.Fatalf("published metric changed source value/timestamp: %+v", active.Metrics)
+	}
+	unknown := summary.Nodes[1]
+	if unknown.DeviceID != "device-02" || unknown.Status != model.FleetNodeUnknown ||
+		unknown.LastSeen != nil || len(unknown.Metrics) != 0 {
+		t.Fatalf("published never-seen device was not unknown/empty: %+v", unknown)
 	}
 }
 
