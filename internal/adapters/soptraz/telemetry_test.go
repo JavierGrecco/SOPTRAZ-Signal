@@ -169,9 +169,8 @@ func TestImportTelemetrySnapshotRejectsOversizedInput(t *testing.T) {
 }
 
 func TestImportTelemetryNDJSONImportsEachBoundedSnapshot(t *testing.T) {
-	input := telemetryV1Fixture + "
-" + telemetryV1Fixture + "
-"
+	line := strings.Join(strings.Fields(telemetryV1Fixture), " ")
+	input := line + "\n" + line + "\n"
 	observations, err := ImportTelemetryNDJSON(strings.NewReader(input), "device-05", "linux", "amd64")
 	if err != nil {
 		t.Fatalf("ImportTelemetryNDJSON() error = %v", err)
@@ -187,9 +186,7 @@ func TestImportTelemetryNDJSONImportsEachBoundedSnapshot(t *testing.T) {
 }
 
 func TestImportTelemetryNDJSONRejectsBlankLongAndExcessiveStreams(t *testing.T) {
-	if _, err := ImportTelemetryNDJSON(strings.NewReader(telemetryV1Fixture+"
-
-"), "device-06", "linux", "amd64"); err == nil {
+	if _, err := ImportTelemetryNDJSON(strings.NewReader(strings.Join(strings.Fields(telemetryV1Fixture), " ")+"\n\n"), "device-06", "linux", "amd64"); err == nil {
 		t.Fatal("expected blank NDJSON record to be rejected")
 	}
 	longRecord := strings.Repeat("x", MaxTelemetrySnapshotBytes+1)
@@ -199,7 +196,7 @@ func TestImportTelemetryNDJSONRejectsBlankLongAndExcessiveStreams(t *testing.T) 
 
 	var records strings.Builder
 	for i := 0; i <= MaxTelemetryNDJSONRecords; i++ {
-		records.WriteString(telemetryV1Fixture)
+		records.WriteString(strings.Join(strings.Fields(telemetryV1Fixture), " "))
 		records.WriteByte('\n')
 	}
 	if _, err := ImportTelemetryNDJSON(strings.NewReader(records.String()), "device-06", "linux", "amd64"); err == nil {
