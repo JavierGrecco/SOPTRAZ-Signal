@@ -1,6 +1,6 @@
 # PhoneBox companion and upstream visibility
 
-> **Product direction:** [Fleet history and community strategy](strategy/PHONEBOX-FLEET-HISTORY.md) defines the value proposition, PostgreSQL/history milestones, optional PhoneBox bridge and the evidence required before a Community add-on listing. This page remains the detailed adapter contract and upstream record.
+> **Product direction:** [Fleet history and community strategy](strategy/PHONEBOX-FLEET-HISTORY.md) defines PhoneBox as the primary user-facing product target, with SOPTRAZ Field as optional diagnostic enrichment. This page remains the detailed adapter contract and upstream record.
 
 ## Decision: no fork
 
@@ -29,7 +29,9 @@ The discussion issue was closed by the maintainer to keep the tracker tidy; this
 
 ## PhoneBox to Signal (local input)
 
-The optional adapter connects only to `127.0.0.1` on the PhoneBox local agent port (8765 by default). It reads `GET /api/info` first and retains only the `version` field. The initial explicit allow-list contains **PhoneBox Agent 0.11.7**. If the version is missing or differs, Signal refuses to read state until that version is tested and added deliberately.
+The adapter connects only to `127.0.0.1` on the PhoneBox local agent port (8765 by default). It reads `GET /api/info` first and retains only the `version` field. The code allow-list currently contains **PhoneBox Agent 0.11.7 only**. This version is source-inspected but has not been live-certified. PhoneBox **0.11.8** was released on 2026-12-19; Signal has not tested it and deliberately rejects it until a real installed-Agent fixture and compatibility tests are added. Do not widen the allow-list from source inspection alone.
+
+**Same-user constraint from Agent 0.11.8:** on Windows and Linux, the Agent now refuses local loopback requests from programs belonging to a different OS account. The Signal collector and publisher must therefore run under the same OS user as PhoneBox Agent. A central Relay service running as another account must not directly access the local Agent. macOS has not received the same LocalPeer change in 0.11.8; validate it separately. Never bypass this control, proxy the local Agent port to the network or weaken PhoneBox's local security boundary. See [PhoneBox 0.11.8 release](https://github.com/ersinkoc/phonebox/releases/tag/v0.11.8) and [upstream PR #2067](https://github.com/ersinkoc/phonebox/pull/2067).
 
 For a supported version, the adapter reads `GET /api/state` and retains the root frame timestamp plus an allow-listed subset of `pc`. The root `ts` is generated while the response is assembled; it is not the measurement timestamp of the cached `pc` values. Signal uses its own collection time as an explicit timestamp proxy and uses `pc.runId` plus `pc.seq` to identify and suppress repeated or regressing SystemMonitor samples. It does not present repeated state frames as new measurements. Reading `/api/state` also calls `SystemMonitor.Read()`, which marks the panel as recently reading PC metrics; PhoneBox's GPU demand window is 15 seconds, so a polling interval shorter than that can keep GPU sampling active whenever an enabled widget requests GPU data. Signal therefore defaults to 30 seconds and enforces a 20-second minimum. A single read can still activate that window for up to 15 seconds.
 
@@ -46,11 +48,13 @@ The PhoneBox phone key and webhook key are not used. A paired phone uses its own
 
 ## Signal to PhoneBox (local output)
 
+The long-term history publisher must run as a per-host companion under the same OS account as PhoneBox Agent on Windows/Linux 0.11.8+. Do not assume that the Relay service can push from a different service account. The existing direct Relay-to-local-Agent option remains suitable only when the Relay and Agent share the required local identity and the deployed Agent version permits it.
+
 The Signal publisher validates the typed fleet-summary contract, caps the serialized body at PhoneBox's 64 KiB input limit, uses a fixed key and sets a 90-second TTL so an abandoned value expires. It checks the HTTP response and the returned key/version acknowledgement.
 
 The one-shot `signal publish-fleet` command now wires this publisher into a single-host lifecycle: it imports an explicitly supplied SOPTRAZ `pc-check --json` report, reads a fresh PhoneBox sample on loopback, checks the supplied device ID/platform/architecture metadata, builds a bounded fleet summary and publishes it to `POST /api/push/soptraz.signal.fleet`. Its finding is single-source diagnostic context only; it does not compare RAM metrics or claim corroboration. It does not launch SOPTRAZ.
 
-The publisher is loopback-only in production and sends no Authorization token. PhoneBox classifies `/api/push` as a webhook for network senders; local loopback senders do not need the webhook key. This is a working code path with a simulated HTTP integration test, not a live-certified PhoneBox 0.11.7 installation or a running Relay. The match on device ID/platform/architecture is not cryptographic identity proof.
+The publisher is loopback-only in production and sends no Authorization token. PhoneBox classifies `/api/push` as a webhook for network senders; local loopback senders do not need the webhook key. This is a working code path with a simulated HTTP integration test, not a live-certified PhoneBox 0.11.7 installation or a running Relay. On PhoneBox 0.11.8 Windows/Linux, it must execute as the Agent's OS user. The match on device ID/platform/architecture is not cryptographic identity proof.
 
 Remote Nodes must send only to Signal Relay with their own per-node credentials. They must never call PhoneBox's webhook endpoint and never receive the global PhoneBox webhook key.
 
