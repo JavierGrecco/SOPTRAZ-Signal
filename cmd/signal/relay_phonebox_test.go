@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +19,31 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/relay"
 )
+
+type testSignalLogWriter struct {
+	mu      sync.Mutex
+	builder strings.Builder
+	written chan struct{}
+}
+
+func (w *testSignalLogWriter) Write(data []byte) (int, error) {
+	w.mu.Lock()
+	n, err := w.builder.Write(data)
+	w.mu.Unlock()
+	if w.written != nil {
+		select {
+		case w.written <- struct{}{}:
+		default:
+		}
+	}
+	return n, err
+}
+
+func (w *testSignalLogWriter) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.builder.String()
+}
 
 type testRelayFleetSource struct {
 	summary model.FleetSummary
@@ -212,23 +238,23 @@ func TestRelayPhoneBoxPublisherLogsTransientFailureAndStops(t *testing.T) {
 	}}
 	ctx, cancel := context.WithCancel(context.Background())
 	publisher := &testRelayFleetPublisher{err: fmt.Errorf("connection refused"), called: make(chan struct{}, 1)}
-	var stderr strings.Builder
+	logWriter := &testSignalLogWriter{written: make(chan struct{}, 1)}
 	done := make(chan error, 1)
 	go func() {
-		done <- runRelayPhoneBoxPublisher(ctx, source, publisher, MinRelayPhoneBoxPublishInterval, &stderr)
+		done <- runRelayPhoneBoxPublisher(ctx, source, publisher, MinRelayPhoneBoxPublishInterval, logWriter)
 	}()
 	select {
-	case <-publisher.called:
+	case <-logWriter.written:
 		cancel()
 	case <-time.After(time.Second):
 		cancel()
-		t.Fatal("initial publish was not attempted")
+		t.Fatal("initial publish failure was not logged")
 	}
 	if err := <-done; err != nil {
 		t.Fatalf("runRelayPhoneBoxPublisher() error = %v", err)
 	}
-	if !strings.Contains(stderr.String(), "PhoneBox fleet publication failed:") {
-		t.Fatalf("transient failure was not logged: %q", stderr.String())
+	if !strings.Contains(logWriter.String(), "PhoneBox fleet publication failed:") {
+		t.Fatalf("transient failure was not logged: %q", logWriter.String())
 	}
 }
 
