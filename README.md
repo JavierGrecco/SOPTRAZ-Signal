@@ -8,40 +8,41 @@ SOPTRAZ Signal is an independent, self-hostable history service designed first f
 
 ## Why Signal exists
 
-SOPTRAZ Field is the technical diagnostic and evidence authority. PhoneBox is an optional observation surface and dashboard. Signal sits between them:
+PhoneBox already owns the live monitoring and panel experience. Signal fills the longer-term gap: **persisting allow-listed PC observations across time and computers, then showing that history inside PhoneBox**.
 
-- **Ingest:** accept bounded, versioned observations and diagnostic evidence from supported sources.
-- **Normalize:** preserve units, scope, timestamps, coverage, source identity and collection method.
-- **Correlate:** compare only measurements that are semantically and temporally comparable; identify agreement, complementary evidence, gaps and conflicts.
-- **Deliver:** publish an allow-listed fleet summary to PhoneBox or another future presentation adapter.
+- **PhoneBox first:** primary input and presentation surface for the first customer workflow.
+- **Signal owns history:** authenticated collection, durable observations, retention, bounded history queries and a local per-host bridge.
+- **Field as enrichment:** SOPTRAZ Field can later add technical reports, event context and deeper diagnostics, but it is not required for PC history.
+- **Independent by design:** PhoneBox keeps working with Signal disabled; Signal keeps its own API, history and CLI if PhoneBox is not installed.
 
-Signal is not a replacement for either project. It must remain useful when PhoneBox is not installed.
+Signal does not replace PhoneBox's live readers, widgets, automation or controls, and does not become an RMM or general-purpose observability platform.
 
 ## Ecosystem
 
 | Project | Owns | Does not own |
 |---|---|---|
-| [SOPTRAZ Field](https://github.com/JavierGrecco/SOPTRAZ) | Native diagnostics, technical reports, evidence, intervention context and verification | PhoneBox-specific presentation or relay credentials |
-| **SOPTRAZ Signal** | Source adapters, transport, provenance, correlation, fleet aggregation and output adapters | Replacing diagnostic engines or claiming causality without evidence |
-| [PhoneBox](https://github.com/ersinkoc/phonebox) | Its own readers/monitors, panel, widgets, notifications and local agent | SOPTRAZ diagnostic authority or Signal's evidence model |
+| [PhoneBox](https://github.com/ersinkoc/phonebox) | Live readers/monitors, panel, widgets, notifications, controls and local Agent | Durable cross-device Signal history or Signal's evidence model |
+| **SOPTRAZ Signal** | PhoneBox-first persistent history, authenticated transport, provenance, retention and bounded local presentation bridge | Replacing PhoneBox's live UX or diagnostic engines |
+| [SOPTRAZ Field](https://github.com/JavierGrecco/SOPTRAZ) | Optional native diagnostics, technical reports, evidence, intervention context and verification | PhoneBox-specific presentation or Signal history storage |
 
-## First integration design
+## PhoneBox-first data flow
 
 ```text
-Each computer
-  SOPTRAZ Field reports ───────┐
-                               ├── Signal Node ──optional verified TLS + per-node credential──┐
-  PhoneBox local /api/state ───┘                                                      │
-                                                                                      ▼
-                                                                    Signal Relay / Fleet State
-                                                                                      │
-                                                           local POST /api/push/<key>
-                                                                                      ▼
-                                                                    PhoneBox on relay host
-                                                                                      │
-                                                                         declarative widget
-                                                                                      ▼
-                                                                              Phone / Panel
+Each PhoneBox host
+  PhoneBox Agent ──loopback /api/state──> Signal local companion
+                                              │
+                                              │ verified TLS + per-device credential
+                                              ▼
+                                     Signal Relay + PostgreSQL history
+                                              ▲
+                                              │ scoped read-only history query
+                                              │
+  PhoneBox Agent <──loopback /api/push/key── Signal local companion
+          │
+          ▼
+  declarative PhoneBox widget → phone / browser panel
+
+Optional enrichment: SOPTRAZ Field report/telemetry → Signal
 ```
 
 Important boundaries:
