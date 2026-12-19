@@ -57,7 +57,21 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [x] Keep PhoneBox output on loopback at the Relay host.
 - [ ] Add production backup/restore, incident-response and service-management procedures after selecting the production state backend.
 
-**Exit criterion:** multiple Nodes publish safely to one Relay, which renders the current fleet in one central PhoneBox instance.
+**Exit criterion:** multiple Nodes publish safely to one Relay, which renders the current fleet in one central PhoneBox instance. This is a **multi-device, single-administrative-domain** milestone, not multi-tenant isolation.
+
+## M2.5 — Multi-team Relay (planned)
+
+Tracking issue: [#23 — tenant isolation, RBAC and transactional storage](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/23).
+
+- [ ] Introduce server-owned Tenant and Team identities; bind every enrolled device to an immutable tenant/team assignment in the credential registry.
+- [ ] Add operator/service identities and tenant/team-scoped roles (tenant admin, team admin, operator, viewer).
+- [ ] Enforce tenant scope on every fleet read, ingest, export, PhoneBox publication and credential lifecycle operation; reject cross-tenant access without leaking resource existence.
+- [ ] Replace file-backed credentials and replay/latest-state storage with a reviewed transactional shared backend (PostgreSQL candidate); preserve atomic replay sequence + snapshot commit before ACK across Relay instances.
+- [ ] Add authenticated central enrollment, rotation and revocation, audit trails, per-tenant quotas/rate limits, backup/restore and migration from the pilot file store.
+- [ ] Test two tenants with multiple teams, negative cross-tenant authorization, concurrent sends through two Relay instances and database restart/restore.
+- [ ] Complete independent security review and physical multi-Node deployment over real DNS, firewall and TLS paths.
+
+**Exit criterion:** a tenant cannot read, change, publish or administer another tenant's devices or telemetry; multiple Relay instances share transactional state without replay/sequence regressions. Keep file-backed Relay deployments restricted to controlled single-tenant pilots until this milestone is complete.
 
 ## M3 — Continuous SOPTRAZ telemetry
 
