@@ -156,8 +156,7 @@ func (s *PostgresRetentionStore) PurgeTenant(
 				  AND observed_at < $3
 				ORDER BY observed_at ASC, history_id ASC
 				LIMIT $4
-				FOR UPDATE SKIP LOCKED
-				),
+								),
 				deleted_history AS (
 					DELETE FROM signal.node_observation_history h
 					USING expired e
