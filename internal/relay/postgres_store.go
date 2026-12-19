@@ -189,6 +189,11 @@ func acceptPostgresNodeBatch(ctx context.Context, tx *sql.Tx, tokenHash []byte, 
 	if err := setPostgresLocalSetting(ctx, tx, "signal.tenant_id", tenantID); err != nil {
 		return fmt.Errorf("%w: scope tenant transaction: %v", ErrRelayStatePersistence, err)
 	}
+	// Bind read access to the credential-owned device. The restrictive history
+	// RLS policy requires this server-derived setting in addition to tenant scope.
+	if err := setPostgresLocalSetting(ctx, tx, "signal.device_id", deviceID); err != nil {
+		return fmt.Errorf("%w: scope device transaction: %v", ErrRelayStatePersistence, err)
+	}
 
 	// Serialize every ingest and credential lifecycle change for this
 	// tenant/device without granting the Relay role UPDATE on credentials.
