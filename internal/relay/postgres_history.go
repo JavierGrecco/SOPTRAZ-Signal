@@ -93,16 +93,19 @@ func (s *PostgresRelayStore) QueryNodeHistoryContext(
 		return NodeHistoryPage{}, ErrInvalidNodeCredential
 	}
 
-	var deviceStatus, teamStatus string
+	var deviceStatus, teamStatus, tenantStatus string
 	err = tx.QueryRowContext(ctx,
-		"SELECT d.status, t.status FROM signal.devices d JOIN signal.teams t ON t.tenant_id = d.tenant_id AND t.team_id = d.team_id WHERE d.tenant_id = $1::uuid AND d.device_id = $2",
+		"SELECT d.status, t.status, tenant.status FROM signal.devices d JOIN signal.teams t ON t.tenant_id = d.tenant_id AND t.team_id = d.team_id JOIN signal.tenants tenant ON tenant.tenant_id = d.tenant_id WHERE d.tenant_id = $1::uuid AND d.device_id = $2",
 		tenantID, deviceID,
-	).Scan(&deviceStatus, &teamStatus)
+	).Scan(&deviceStatus, &teamStatus, &tenantStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		return NodeHistoryPage{}, ErrInvalidNodeCredential
 	}
 	if err != nil {
 		return NodeHistoryPage{}, fmt.Errorf("%w: resolve Node history device/team: %v", ErrRelayStatePersistence, err)
+	}
+	if tenantStatus != "active" {
+		return NodeHistoryPage{}, ErrTenantInactive
 	}
 	if deviceStatus != "active" || teamStatus != "active" {
 		return NodeHistoryPage{}, ErrInvalidNodeCredential
