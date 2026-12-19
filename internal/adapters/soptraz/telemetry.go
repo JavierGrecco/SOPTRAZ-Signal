@@ -202,7 +202,6 @@ func ImportTelemetryNDJSONBatches(r io.Reader, deviceID, platform, architecture 
 	return batches, nil
 }
 
-
 func validateTelemetryPlatformAvailability(snapshot telemetrySnapshot, platform string) error {
 	for _, metric := range snapshot.Metrics {
 		linuxOnly := metric.Name == "system.process.count" || metric.Name == "system.uptime_seconds"
