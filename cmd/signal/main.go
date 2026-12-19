@@ -380,7 +380,7 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	if strings.TrimSpace(*relayURL) != "" {
 		token, err := loadNodeRelayTokenFile(*relayTokenFile, strings.TrimSpace(*deviceID))
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "load Relay Node credential: %v\\n", err)
+			_, _ = fmt.Fprintf(stderr, "load Relay Node credential: %v\n", err)
 			return 2
 		}
 		relayClient, err = relay.NewNodeRelayClient(relay.NodeRelayClientConfig{
@@ -390,7 +390,7 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 			CABundle:    strings.TrimSpace(*relayCABundle),
 		})
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "configure Relay Node sender: %v\\n", err)
+			_, _ = fmt.Fprintf(stderr, "configure Relay Node sender: %v\n", err)
 			return 2
 		}
 		defer relayClient.CloseIdleConnections()
