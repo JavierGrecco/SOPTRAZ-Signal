@@ -191,12 +191,9 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 
 func uniqueSuffix(t *testing.T) string {
 	t.Helper()
-	var value string
-	if err := sql.OpenDB(nil).Err(); err != nil {
-		t.Fatal(err)
+	raw := make([]byte, 8)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatalf("generate test suffix: %v", err)
 	}
-	// Database-generated UUIDs keep the fixture IDs unique without another module.
-	// A short random suffix from the standard library is sufficient for test slugs/roles.
-	value = fmt.Sprintf("%d", time.Now().UnixNano())
-	return strings.ReplaceAll(value, "-", "")
+	return hex.EncodeToString(raw)
 }
