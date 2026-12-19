@@ -110,15 +110,13 @@ Implemented in `internal/relay` (additional state-store work):
 
 The TLS ingest handler uses this combined snapshot through `FileRelayStateStore.Accept`, so the replay position and latest observation set are committed together before a success acknowledgement. It remains a one-process file store; do not wire separate `FileReplayGuard` state into ingress and assume that would be atomic with the observations.
 
-Still required before any network deployment:
+Still required before production or multi-node deployment:
 - certificate provisioning/trust rotation runbook and live multi-node end-to-end validation;
-- certificate trust/bootstrap and rotation procedure, plus live multi-machine end-to-end validation;
 - a protected remote administrative workflow; local CLI enrollment/rotation/revocation and one-time token handoff exist, but HTTP/admin endpoints do not;
 - production-grade transactional replay storage for authenticated ingress and multi-instance deployments;
 - durable multi-instance credential/replay/latest-state backend and stale/offline derivation;
 - a persistent Node-side offline queue and delivery across process restarts (the initial sender retries briefly and reattempts on the next polling cycle only);
-- multi-instance transactional storage and offline/stale derivation;
 - structured redacted audit logging, service configuration and operational runbooks;
 - full security review and live multi-node end-to-end tests.
 
-Do not expose this package as a running Relay or place it on an untrusted network. The file guard is not a replacement for authentication, TLS, rate limiting or reviewed production storage. No Node credential, PhoneBox webhook key or remote command interface is implemented here.
+Do not treat the current file-backed implementation as a production/multi-instance Relay. It includes authentication, TLS and bounded rate limiting, but its local credential/state files are single-process checkpoints, not a transactional production backend. No PhoneBox webhook key or remote command interface is implemented here.
