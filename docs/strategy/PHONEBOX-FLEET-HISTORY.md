@@ -62,6 +62,17 @@ Start with technically capable home-lab operators, small IT teams and field/supp
 
 Do not promise enterprise SSO, unlimited retention, huge-scale ingestion or automatic root-cause analysis until those capabilities are implemented and tested.
 
+### Product sequence: prove one device, then deliver the fleet value
+
+There are two different milestones, and we should not confuse them:
+
+- **Technical vertical slice:** one device can be collected, persisted, queried and rendered in PhoneBox with correct freshness and gap semantics. This validates the adapter and storage path.
+- **Adoption-facing product:** a selected PhoneBox panel displays the authorized fleet: several devices' last-report/freshness state, with a drill-down into each device's 24-hour or 7-day history. This is the feature that goes beyond PhoneBox's built-in live monitoring.
+
+The fleet view needs a presentation bridge on the chosen PhoneBox display host. Each source host still runs a local collector beside its own PhoneBox Agent to read its local PC metrics. The selected display host runs the presentation bridge under the same OS account as its local Agent; that bridge queries a team-scoped read-only history API and pushes only the bounded result to the local Agent. These roles may share one executable but must use separate credentials and clear permission scopes.
+
+A device-scoped read credential is sufficient for the first vertical slice. A multi-device fleet panel requires human/operator identity and team-scoped read authorization. Do not reuse a Node ingest token as a dashboard credential, and do not expose team/fleet reads until those controls exist and pass negative cross-tenant/team tests.
+
 ## 3. Why PhoneBox is a strong integration, and how to respect it
 
 PhoneBox's strengths are its local-first model, polished panel, configurable widgets, and practical integrations. Its privacy policy states that PhoneBox has no accounts or servers of its own, no telemetry and no analytics. That should remain true whether Signal is installed or not.
