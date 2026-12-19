@@ -360,6 +360,16 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	if strings.TrimSpace(*relayURL) == "" {
+		if strings.TrimSpace(*relayTokenFile) != "" || strings.TrimSpace(*relayCABundle) != "" {
+			_, _ = fmt.Fprintln(stderr, "--relay-token-file and --relay-ca-bundle require --relay-url")
+			return 2
+		}
+	} else if strings.TrimSpace(*relayTokenFile) == "" {
+		_, _ = fmt.Fprintln(stderr, "--relay-url requires --relay-token-file")
+		return 2
+	}
+
 	client, err := phonebox.NewClient(*port)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "configure PhoneBox adapter: %v\n", err)
