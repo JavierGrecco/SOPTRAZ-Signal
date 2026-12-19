@@ -109,6 +109,7 @@ CREATE ROLE signal_retention LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
 GRANT CONNECT ON DATABASE signal TO signal_retention;
 GRANT USAGE ON SCHEMA signal TO signal_retention;
 
+GRANT SELECT ON signal.schema_migrations TO signal_retention;
 GRANT SELECT ON signal.tenant_data_policies,
                 signal.devices,
                 signal.node_observation_history,
