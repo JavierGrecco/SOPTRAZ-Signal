@@ -598,6 +598,37 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("inactive tenant rejects ingest and history reads", func(t *testing.T) {
+		store, err := NewPostgresRelayStore(db)
+		if err != nil {
+			t.Fatalf("create PostgreSQL Relay store: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE signal.tenants SET status = 'suspended' WHERE tenant_id = $1::uuid", tenantA); err != nil {
+			t.Fatalf("suspend tenant for runtime policy test: %v", err)
+		}
+		defer func() {
+			_, _ = db.ExecContext(context.Background(), "UPDATE signal.tenants SET status = 'active' WHERE tenant_id = $1::uuid", tenantA)
+		}()
+
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		batch := postgresTestNodeBatch("test-device-a", 7, now.Add(5*time.Second), now.Add(4*time.Second), now.Add(4*time.Second), "99", model.AvailabilityAvailable, "history-cpu-suspended-tenant")
+		if err := store.AcceptAuthenticated(ctx, tokenA, "test-device-a", batch, now.Add(6*time.Second)); !errors.Is(err, ErrTenantInactive) {
+			t.Fatalf("ingest into suspended tenant error=%v, want ErrTenantInactive", err)
+		}
+		query := NodeHistoryQuery{From: now.Add(-time.Hour), To: now.Add(time.Hour), Limit: 10}
+		if _, err := store.QueryNodeHistoryContext(ctx, tokenA, "test-device-a", query); !errors.Is(err, ErrTenantInactive) {
+			t.Fatalf("history read from suspended tenant error=%v, want ErrTenantInactive", err)
+		}
+
+		var replaySequence int64
+		if err := db.QueryRowContext(ctx, "SELECT sequence_no FROM signal.node_replay_state WHERE tenant_id = $1::uuid AND device_id = 'test-device-a'", tenantA).Scan(&replaySequence); err != nil {
+			t.Fatalf("read replay state after rejected suspended-tenant ingest: %v", err)
+		}
+		if replaySequence != 6 {
+			t.Fatalf("suspended-tenant ingest advanced replay sequence to %d, want 6", replaySequence)
+		}
+	})
+
 	t.Run("least-privilege retention role purges only expired tenant history", func(t *testing.T) {
 		retentionRole := "signal_retention_test_" + uniqueSuffix(t)
 		quotedRetentionRole := `"` + retentionRole + `"`
