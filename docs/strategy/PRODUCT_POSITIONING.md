@@ -10,7 +10,7 @@ Signal's job is to extend PhoneBox with durable, multi-device history and honest
 
 The first PhoneBox user question is:
 
-> What happened to this computer over the last 24 hours or 7 days, when did it last report, and which gaps or changes should I investigate?
+> Which computers last reported, and what happened on a selected computer over the last 24 hours or 7 days?
 
 The underlying evidence question remains:
 
