@@ -32,7 +32,7 @@ func runWatchSOPTRAZTelemetry(args []string, input io.Reader, stdout, stderr io.
 		return 2
 	}
 	if flags.NArg() != 3 {
-		_, _ = fmt.Fprintln(stderr, "usage: signal watch-soptraz-telemetry [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>]] <device-id> <platform> <architecture> (reads NDJSON from stdin)")
+		_, _ = fmt.Fprintln(stderr, "usage: signal watch-soptraz-telemetry [--relay-url https://relay --relay-token-file <private-file> [--relay-ca-bundle <pem>] [--relay-outbox-file <private-file>]] <device-id> <platform> <architecture> (reads NDJSON from stdin)")
 		return 2
 	}
 	if input == nil {
