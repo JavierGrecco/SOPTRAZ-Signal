@@ -122,6 +122,25 @@ The first schema migration separates:
 
 Unknown/unavailable samples and late-arriving observations remain historical evidence. An older observation does not replace a newer latest value. Exact restart/shutdown/alert/configuration events are not inferred from samples; they require a versioned Node event contract.
 
+### Device self-history API
+
+The PostgreSQL Relay exposes a first read-only history endpoint for a Node to retrieve its own measurements:
+
+```http
+GET /v1/nodes/{deviceId}/history?from=2026-12-18T00:00:00Z&to=2026-12-19T00:00:00Z&metric=cpu.utilization&limit=250
+Authorization: Bearer <that-device's Node credential>
+```
+
+- `from` is inclusive and `to` is exclusive. Both are required RFC3339 timestamps.
+- A request may span at most 31 days; a page may contain at most 500 rows (default 250).
+- `metric` is an optional exact metric-name filter.
+- `nextCursor` is an opaque, stable keyset cursor ordered by `observed_at` and `history_id`. Pass it back with the same device and filters to retrieve the next page.
+- The route only returns the device bound to the presented Node credential. Tenant IDs are not accepted from the request. PostgreSQL enforces both tenant and device context with RLS, including a restrictive SELECT policy on history.
+- Observations include the original versioned observation envelope plus the Relay `receivedAt` timestamp. Unavailable/null samples and late observations are not dropped.
+- File-backed Relay mode does not have durable history and returns HTTP 501 for this route. The endpoint is currently for a Node/companion that holds that device's own credential; tenant-wide operator reporting requires a separate principal/team authorization surface and is not implied by this endpoint.
+
+This API is the read side needed by the optional PhoneBox history companion. PhoneBox itself remains outside the storage and credential boundary: the local companion will query Signal over verified TLS and push only a bounded, downsampled value to the local PhoneBox Agent.
+
 Retention is represented by an explicit tenant policy. Historical read endpoints, retention enforcement jobs, tenant-aware administrative authorization, file-to-PostgreSQL import, and CLI selection/wiring of PostgreSQL for relay serve are follow-on implementation work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
 
 ## Operational gates
