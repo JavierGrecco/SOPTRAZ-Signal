@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	PostgresSchemaVersion       = 1
+	PostgresSchemaVersion       = 2
 	DefaultPostgresMaxOpenConns = 20
 	DefaultPostgresMaxIdleConns = 5
 	postgresMigrationLockID     = int64(0x5349474e414c)
@@ -86,9 +86,19 @@ func validatePostgresConnectionURL(databaseURL string) error {
 	return nil
 }
 
-// ApplyPostgresMigrations applies the embedded, ordered schema migrations in a
-// serializable transaction. A PostgreSQL advisory transaction lock prevents
-// concurrent Relay instances from applying the same migration at startup.
+type postgresMigration struct {
+	version int
+	name    string
+}
+
+var postgresMigrations = []postgresMigration{
+	{version: 1, name: "postgres/migrations/0001_multiteam_telemetry.sql"},
+	{version: 2, name: "postgres/migrations/0002_node_credential_hash_policy.sql"},
+}
+
+// ApplyPostgresMigrations applies all pending embedded migrations in order in
+// one transaction. A PostgreSQL advisory transaction lock serializes Relay
+// instances starting against the same database.
 func ApplyPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if ctx == nil {
 		return errors.New("PostgreSQL migration context is required")
@@ -96,8 +106,6 @@ func ApplyPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if db == nil {
 		return ErrPostgresDatabaseRequired
 	}
-	// READ COMMITTED ensures concurrent migrators observe the schema committed by
-	// the process that acquired the advisory lock before them.
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin PostgreSQL migration transaction: %w", err)
@@ -126,31 +134,37 @@ func ApplyPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if currentVersion > PostgresSchemaVersion {
 		return fmt.Errorf("%w: database=%d binary=%d", ErrPostgresSchemaAhead, currentVersion, PostgresSchemaVersion)
 	}
-	if currentVersion == PostgresSchemaVersion {
-		return tx.Commit()
-	}
-	if currentVersion != 0 {
-		return fmt.Errorf("unsupported PostgreSQL schema version %d", currentVersion)
-	}
 
-	migration, err := postgresMigrationFiles.ReadFile("postgres/migrations/0001_multiteam_telemetry.sql")
-	if err != nil {
-		return fmt.Errorf("read embedded PostgreSQL migration: %w", err)
-	}
-	statements := splitPostgresMigration(string(migration))
-	if len(statements) == 0 {
-		return errors.New("embedded PostgreSQL migration contains no statements")
-	}
-	for index, statement := range statements {
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("apply PostgreSQL migration statement %d: %w", index+1, err)
+	for _, migration := range postgresMigrations {
+		if migration.version <= currentVersion {
+			continue
 		}
+		if migration.version != currentVersion+1 {
+			return fmt.Errorf("PostgreSQL migration sequence has a gap after version %d", currentVersion)
+		}
+		contents, err := postgresMigrationFiles.ReadFile(migration.name)
+		if err != nil {
+			return fmt.Errorf("read embedded PostgreSQL migration %d: %w", migration.version, err)
+		}
+		statements := splitPostgresMigration(string(contents))
+		if len(statements) == 0 {
+			return fmt.Errorf("embedded PostgreSQL migration %d contains no statements", migration.version)
+		}
+		for index, statement := range statements {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return fmt.Errorf("apply PostgreSQL migration %d statement %d: %w", migration.version, index+1, err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO signal.schema_migrations (version) VALUES ($1)", migration.version); err != nil {
+			return fmt.Errorf("record PostgreSQL migration %d: %w", migration.version, err)
+		}
+		currentVersion = migration.version
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO signal.schema_migrations (version) VALUES ($1)", PostgresSchemaVersion); err != nil {
-		return fmt.Errorf("record PostgreSQL schema version: %w", err)
+	if currentVersion != PostgresSchemaVersion {
+		return fmt.Errorf("PostgreSQL migration set ends at version %d, expected %d", currentVersion, PostgresSchemaVersion)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit PostgreSQL schema migration: %w", err)
+		return fmt.Errorf("commit PostgreSQL schema migrations: %w", err)
 	}
 	return nil
 }
