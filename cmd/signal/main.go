@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -112,7 +112,7 @@ func runRelay(args []string, stdout, stderr io.Writer) int {
 	case "serve":
 		return runRelayServe(args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "unknown relay command: %s\\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "unknown relay command: %s\n", args[0])
 		_, _ = fmt.Fprintln(stderr, "usage: signal relay <credential|serve> ...")
 		return 2
 	}
@@ -151,14 +151,14 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 
 	credentials, err := relay.OpenFileCredentialStore(*credentialPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "open Relay credential store: %v\\n", err)
+		_, _ = fmt.Fprintf(stderr, "open Relay credential store: %v\n", err)
 		return 1
 	}
 	defer func() { _ = credentials.Close() }()
 
 	state, err := relay.OpenFileRelayStateStore(*statePath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "open Relay state store: %v\\n", err)
+		_, _ = fmt.Fprintf(stderr, "open Relay state store: %v\n", err)
 		return 1
 	}
 	defer func() { _ = state.Close() }()
@@ -171,17 +171,17 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		RequestBurst:      *requestBurst,
 	})
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "configure Relay ingest: %v\\n", err)
+		_, _ = fmt.Fprintf(stderr, "configure Relay ingest: %v\n", err)
 		return 2
 	}
 	server, err := relay.NewTLSRelayServer(*listenAddress, *certificateFile, *privateKeyFile, handler)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "configure Relay TLS server: %v\\n", err)
+		_, _ = fmt.Fprintf(stderr, "configure Relay TLS server: %v\n", err)
 		return 2
 	}
 	listener, err := net.Listen("tcp", *listenAddress)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "listen for Relay TLS traffic: %v\\n", err)
+		_, _ = fmt.Fprintf(stderr, "listen for Relay TLS traffic: %v\n", err)
 		return 1
 	}
 
@@ -191,12 +191,12 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 	go func() {
 		serveErrors <- server.ServeTLS(listener, "", "")
 	}()
-	_, _ = fmt.Fprintf(stdout, "Signal Relay HTTPS ingest listening on %s\\n", listener.Addr())
+	_, _ = fmt.Fprintf(stdout, "Signal Relay HTTPS ingest listening on %s\n", listener.Addr())
 	_, _ = fmt.Fprintln(stdout, "Only authenticated Node observation batches are accepted; remote commands are not supported.")
 	select {
 	case err := <-serveErrors:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			_, _ = fmt.Fprintf(stderr, "Relay TLS server stopped: %v\\n", err)
+			_, _ = fmt.Fprintf(stderr, "Relay TLS server stopped: %v\n", err)
 			return 1
 		}
 		return 0
@@ -204,13 +204,13 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		shutdownContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownContext); err != nil {
-			_, _ = fmt.Fprintf(stderr, "graceful Relay shutdown failed: %v\\n", err)
+			_, _ = fmt.Fprintf(stderr, "graceful Relay shutdown failed: %v\n", err)
 			_ = server.Close()
 			return 1
 		}
 		err := <-serveErrors
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			_, _ = fmt.Fprintf(stderr, "Relay TLS server stopped: %v\\n", err)
+			_, _ = fmt.Fprintf(stderr, "Relay TLS server stopped: %v\n", err)
 			return 1
 		}
 		return 0
