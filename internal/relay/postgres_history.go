@@ -111,25 +111,47 @@ func (s *PostgresRelayStore) QueryNodeHistoryContext(
 		return NodeHistoryPage{}, fmt.Errorf("%w: scope history device: %v", ErrRelayStatePersistence, err)
 	}
 
+	page, err := queryPostgresNodeHistoryPage(ctx, tx, deviceID, query)
+	if err != nil {
+		return NodeHistoryPage{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return NodeHistoryPage{}, fmt.Errorf("%w: commit Node history query: %v", ErrRelayStatePersistence, err)
+	}
+	return page, nil
+}
+
+
+}
+
+// queryPostgresNodeHistoryPage assumes the caller has already bound trusted
+// tenant_id and device_id transaction settings. RLS independently enforces
+// those settings even if a future query accidentally omits a device predicate.
+func queryPostgresNodeHistoryPage(ctx context.Context, tx *sql.Tx, deviceID string, query NodeHistoryQuery) (NodeHistoryPage, error) {
+	if tx == nil {
+		return NodeHistoryPage{}, errors.New("PostgreSQL history transaction is required")
+	}
+	if err := validateNodeHistoryQuery(query); err != nil {
+		return NodeHistoryPage{}, err
+	}
 	var cursorObservedAt any
 	var cursorHistoryID any
 	if query.HasCursor {
 		cursorObservedAt = query.CursorObservedAt.UTC()
 		cursorHistoryID = query.CursorHistoryID
 	}
-
 	rows, err := tx.QueryContext(ctx, `
 		SELECT history_id::text, observation_json, observed_at, received_at
 		FROM signal.node_observation_history
-		WHERE tenant_id = $1::uuid
-		  AND device_id = $2
-		  AND observed_at >= $3
-		  AND observed_at < $4
-		  AND ($5::text = '' OR metric_name = $5)
-		  AND ($6::timestamptz IS NULL OR (observed_at, history_id) < ($6::timestamptz, $7::uuid))
+		WHERE tenant_id = NULLIF(current_setting('signal.tenant_id', TRUE), '')::uuid
+		  AND device_id = $1
+		  AND observed_at >= $2
+		  AND observed_at < $3
+		  AND ($4::text = '' OR metric_name = $4)
+		  AND ($5::timestamptz IS NULL OR (observed_at, history_id) < ($5::timestamptz, $6::uuid))
 		ORDER BY observed_at DESC, history_id DESC
-		LIMIT $8
-	`, tenantID, deviceID, query.From.UTC(), query.To.UTC(), query.MetricName,
+		LIMIT $7
+	`, deviceID, query.From.UTC(), query.To.UTC(), query.MetricName,
 		cursorObservedAt, cursorHistoryID, query.Limit+1)
 	if err != nil {
 		return NodeHistoryPage{}, fmt.Errorf("%w: query Node observation history: %v", ErrRelayStatePersistence, err)
@@ -173,12 +195,5 @@ func (s *PostgresRelayStore) QueryNodeHistoryContext(
 			return NodeHistoryPage{}, fmt.Errorf("%w: create next page cursor: %v", ErrRelayStatePersistence, err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return NodeHistoryPage{}, fmt.Errorf("%w: commit Node history query: %v", ErrRelayStatePersistence, err)
-	}
 	return page, nil
 }
-
-// Keep the model package reference in this file's compile-time contract: the
-// persisted envelope is the versioned Signal observation schema, not ad-hoc UI data.
-var _ = model.ObservationSchemaV1
