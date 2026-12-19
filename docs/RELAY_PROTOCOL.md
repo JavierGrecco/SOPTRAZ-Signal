@@ -109,9 +109,11 @@ Implemented in `internal/relay` (additional state-store work):
 - defensive sorted snapshots, restart recovery, exclusive process lock and bounded state size (64 MiB);
 - read-only fleet-summary projection with deterministic node ordering and explicit online/stale/offline/unknown status derived from Relay `LastSeen` (defaults: 90 seconds stale threshold, 5 minutes offline threshold);
 - preservation of metric scalar values, availability and original `observedAt`; missing `LastSeen` maps to `unknown`/`null`, never to a zero metric; ambiguous duplicate metric names fail closed rather than being silently combined;
-- optional periodic publishing of the derived summary to a PhoneBox Agent bound to Relay-host loopback only, using the fixed `soptraz.signal.fleet` key and a 90-second TTL. It is disabled by default and constrained to a 10-second-to-1-minute interval (30 seconds default);
 
 The TLS ingest handler uses this combined snapshot through `FileRelayStateStore.Accept`, so the replay position and latest observation set are committed together before a success acknowledgement. It remains a one-process file store; do not wire separate `FileReplayGuard` state into ingress and assume that would be atomic with the observations.
+
+Implemented in `cmd/signal` and `internal/adapters/phonebox`:
+- opt-in periodic publishing of the current derived summary to a PhoneBox Agent bound to Relay-host loopback only, using the fixed `soptraz.signal.fleet` key and a 90-second TTL. It is disabled by default and constrained to a 10-second-to-1-minute interval (30 seconds default); a failed push is logged and the next interval retries only the latest snapshot.
 
 Still required before production or multi-node deployment:
 - live deployment validation with Nodes on separate physical hosts, including real DNS/network/firewall paths and certificate trust distribution (the local two-Node TLS integration test is not a substitute);
