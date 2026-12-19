@@ -107,10 +107,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func runRelay(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay <credential|serve> ...")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres> ...")
 		return 2
 	}
 	switch args[0] {
+	case "admin":
+		return runRelayAdmin(args[1:], stdout, stderr)
 	case "credential":
 		return runRelayCredential(args[1:], stdout, stderr)
 	case "serve":
@@ -119,9 +121,192 @@ func runRelay(args []string, stdout, stderr io.Writer) int {
 		return runRelayMigratePostgres(args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown relay command: %s\n", args[0])
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay <credential|serve|migrate-postgres> ...")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay <admin|credential|serve|migrate-postgres> ...")
 		return 2
 	}
+}
+
+func runRelayAdmin(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 2 {
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay admin <tenant create|team create|device enroll|credential rotate|revoke|list> [flags]")
+		return 2
+	}
+	group, action := args[0], args[1]
+	flags := flag.NewFlagSet("relay admin "+group+" "+action, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	var slug, displayName, tenantID, teamID, deviceID, platform, architecture *string
+	var retentionDays *int
+	switch {
+	case group == "tenant" && action == "create":
+		slug = flags.String("slug", "", "lowercase tenant slug (required)")
+		displayName = flags.String("display-name", "", "tenant display name (required)")
+		retentionDays = flags.Int("retention-days", 90, "history retention days (1–3650)")
+	case group == "team" && action == "create":
+		tenantID = flags.String("tenant-id", "", "parent tenant UUID (required)")
+		slug = flags.String("slug", "", "lowercase team slug (required)")
+		displayName = flags.String("display-name", "", "team display name (required)")
+	case group == "device" && action == "enroll":
+		tenantID = flags.String("tenant-id", "", "tenant UUID (required)")
+		teamID = flags.String("team-id", "", "team UUID (required)")
+		deviceID = flags.String("device-id", "", "opaque device ID (required)")
+		displayName = flags.String("display-name", "", "optional device display name")
+		platform = flags.String("platform", "", "device platform (optional)")
+		architecture = flags.String("architecture", "", "device architecture (optional)")
+	case group == "credential" && (action == "rotate" || action == "revoke" || action == "list"):
+		tenantID = flags.String("tenant-id", "", "tenant UUID (required)")
+		deviceID = flags.String("device-id", "", "device ID (required except for list)")
+	default:
+		_, _ = fmt.Fprintf(stderr, "unsupported Relay administration action: %s %s\n", group, action)
+		return 2
+	}
+	if err := flags.Parse(args[2:]); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		_, _ = fmt.Fprintln(stderr, "Relay admin commands do not accept positional arguments")
+		return 2
+	}
+	if group == "tenant" || group == "team" {
+		if slug == nil || strings.TrimSpace(*slug) == "" || displayName == nil || strings.TrimSpace(*displayName) == "" {
+			_, _ = fmt.Fprintln(stderr, "tenant/team creation requires --slug and --display-name")
+			return 2
+		}
+	}
+	if tenantID != nil && strings.TrimSpace(*tenantID) == "" {
+		_, _ = fmt.Fprintln(stderr, "this Relay admin command requires --tenant-id")
+		return 2
+	}
+	if teamID != nil && strings.TrimSpace(*teamID) == "" {
+		_, _ = fmt.Fprintln(stderr, "device enrollment requires --team-id")
+		return 2
+	}
+	if deviceID != nil && strings.TrimSpace(*deviceID) == "" && action != "list" {
+		_, _ = fmt.Fprintln(stderr, "this Relay admin command requires --device-id")
+		return 2
+	}
+	if retentionDays != nil && (*retentionDays < 1 || *retentionDays > 3650) {
+		_, _ = fmt.Fprintln(stderr, "--retention-days must be between 1 and 3650")
+		return 2
+	}
+
+	adminURL := strings.TrimSpace(os.Getenv("SIGNAL_ADMIN_DATABASE_URL"))
+	if adminURL == "" {
+		_, _ = fmt.Fprintln(stderr, "PostgreSQL administration URL is required; set SIGNAL_ADMIN_DATABASE_URL in the one-off admin environment")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	db, err := relay.OpenPostgresDatabase(ctx, adminURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "connect to PostgreSQL administration database: %v\n", err)
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+	if err := relay.VerifyPostgresSchema(ctx, db); err != nil {
+		_, _ = fmt.Fprintf(stderr, "PostgreSQL Relay schema is not ready: %v\n", err)
+		return 1
+	}
+	store, err := relay.NewPostgresAdminStore(db)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "configure PostgreSQL administration store: %v\n", err)
+		return 1
+	}
+	encoder := json.NewEncoder(stdout)
+	encoder.SetIndent("", "  ")
+	now := time.Now().UTC()
+
+	switch {
+	case group == "tenant" && action == "create":
+		id, err := store.CreateTenant(ctx, strings.TrimSpace(*slug), strings.TrimSpace(*displayName), *retentionDays, now)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "create PostgreSQL tenant: %v\n", err)
+			return 1
+		}
+		response := struct {
+			TenantID        string `json:"tenantId"`
+			Slug            string `json:"slug"`
+			DisplayName     string `json:"displayName"`
+			RetentionDays   int    `json:"historyRetentionDays"`
+		}{TenantID: id, Slug: strings.TrimSpace(*slug), DisplayName: strings.TrimSpace(*displayName), RetentionDays: *retentionDays}
+		if err := encoder.Encode(response); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write tenant creation response: %v\n", err)
+			return 1
+		}
+	case group == "team" && action == "create":
+		id, err := store.CreateTeam(ctx, strings.TrimSpace(*tenantID), strings.TrimSpace(*slug), strings.TrimSpace(*displayName), now)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "create PostgreSQL team: %v\n", err)
+			return 1
+		}
+		response := struct {
+			TenantID    string `json:"tenantId"`
+			TeamID      string `json:"teamId"`
+			Slug        string `json:"slug"`
+			DisplayName string `json:"displayName"`
+		}{TenantID: strings.TrimSpace(*tenantID), TeamID: id, Slug: strings.TrimSpace(*slug), DisplayName: strings.TrimSpace(*displayName)}
+		if err := encoder.Encode(response); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write team creation response: %v\n", err)
+			return 1
+		}
+	case group == "device" && action == "enroll":
+		token, generation, err := store.EnrollDevice(ctx, strings.TrimSpace(*tenantID), strings.TrimSpace(*teamID),
+			strings.TrimSpace(*deviceID), strings.TrimSpace(*displayName), strings.TrimSpace(*platform), strings.TrimSpace(*architecture), now)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "enroll PostgreSQL device: %v\n", err)
+			return 1
+		}
+		response := struct {
+			TenantID   string `json:"tenantId"`
+			TeamID     string `json:"teamId"`
+			DeviceID   string `json:"deviceId"`
+			Generation uint64 `json:"generation"`
+			Credential string `json:"credential"`
+			Notice     string `json:"notice"`
+		}{TenantID: strings.TrimSpace(*tenantID), TeamID: strings.TrimSpace(*teamID), DeviceID: strings.TrimSpace(*deviceID),
+			Generation: generation, Credential: token, Notice: "shown once; store in a protected secret manager"}
+		if err := encoder.Encode(response); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write one-time device credential response: %v; rotate the credential to issue a new token\n", err)
+			return 1
+		}
+	case group == "credential" && action == "rotate":
+		token, generation, err := store.RotateCredential(ctx, strings.TrimSpace(*tenantID), strings.TrimSpace(*deviceID), now)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "rotate PostgreSQL Node credential: %v\n", err)
+			return 1
+		}
+		response := struct {
+			TenantID   string `json:"tenantId"`
+			DeviceID   string `json:"deviceId"`
+			Generation uint64 `json:"generation"`
+			Credential string `json:"credential"`
+			Notice     string `json:"notice"`
+		}{TenantID: strings.TrimSpace(*tenantID), DeviceID: strings.TrimSpace(*deviceID), Generation: generation,
+			Credential: token, Notice: "shown once; store in a protected secret manager"}
+		if err := encoder.Encode(response); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write one-time rotated credential response: %v; rotate again to issue a new token\n", err)
+			return 1
+		}
+	case group == "credential" && action == "revoke":
+		if err := store.RevokeCredential(ctx, strings.TrimSpace(*tenantID), strings.TrimSpace(*deviceID), now); err != nil {
+			_, _ = fmt.Fprintf(stderr, "revoke PostgreSQL Node credential: %v\n", err)
+			return 1
+		}
+		if err := encoder.Encode(map[string]string{"tenantId": strings.TrimSpace(*tenantID), "deviceId": strings.TrimSpace(*deviceID), "status": "revoked"}); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write credential revocation response: %v\n", err)
+			return 1
+		}
+	case group == "credential" && action == "list":
+		items, err := store.ListCredentials(ctx, strings.TrimSpace(*tenantID), strings.TrimSpace(*deviceID))
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "list PostgreSQL Node credentials: %v\n", err)
+			return 1
+		}
+		if err := encoder.Encode(items); err != nil {
+			_, _ = fmt.Fprintf(stderr, "write credential metadata: %v\n", err)
+			return 1
+		}
+	}
+	return 0
 }
 
 func runRelayMigratePostgres(args []string, stdout, stderr io.Writer) int {
@@ -374,7 +559,11 @@ func isLoopbackRelayListenAddress(address string) bool {
 
 func runRelayCredential(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
+		_, _ = fmt.Fprintln(stderr, "usage: signal relay admin tenant create --slug <slug> --display-name <name> [--retention-days 90]
+  signal relay admin team create --tenant-id <uuid> --slug <slug> --display-name <name>
+  signal relay admin device enroll --tenant-id <uuid> --team-id <uuid> --device-id <id> [--platform <name> --architecture <arch>]
+  signal relay admin credential <rotate|revoke|list> --tenant-id <uuid> [--device-id <id>]
+  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
 		return 2
 	}
 	action := args[0]
