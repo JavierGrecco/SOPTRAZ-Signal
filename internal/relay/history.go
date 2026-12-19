@@ -21,9 +21,9 @@ const (
 )
 
 var (
-	ErrInvalidNodeHistoryQuery       = errors.New("invalid Node history query")
-	ErrNodeHistoryDisabled           = errors.New("Node history is disabled by tenant policy")
-	ErrNodeHistoryOutsideRetention   = errors.New("Node history query is outside tenant retention")
+	ErrInvalidNodeHistoryQuery     = errors.New("invalid Node history query")
+	ErrNodeHistoryDisabled         = errors.New("Node history is disabled by tenant policy")
+	ErrNodeHistoryOutsideRetention = errors.New("Node history query is outside tenant retention")
 )
 
 // NodeHistoryQuery is a bounded, device-scoped history request. From is
