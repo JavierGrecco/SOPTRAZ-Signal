@@ -12,9 +12,10 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ-Signal/internal/model"
 )
 
-// BuildSingleHostFleetSummary combines a freshly collected local PhoneBox
-// sample with an explicitly imported SOPTRAZ report for the same host. It does
-// not compare like-named metrics or infer corroboration between producers.
+// BuildSingleHostFleetSummary creates a bounded local PhoneBox summary and may
+// enrich it with an explicitly imported SOPTRAZ report for the same host. The
+// PhoneBox-only path is valid; no diagnostic finding is invented when Field is
+// absent. It never compares like-named metrics or infers corroboration.
 func BuildSingleHostFleetSummary(
 	phoneBoxObservations []model.Observation,
 	diagnosticObservations []model.Observation,
@@ -26,10 +27,6 @@ func BuildSingleHostFleetSummary(
 	if len(phoneBoxObservations) == 0 {
 		return model.FleetSummary{}, errors.New("at least one fresh PhoneBox observation is required")
 	}
-	if len(diagnosticObservations) == 0 {
-		return model.FleetSummary{}, errors.New("an explicitly imported SOPTRAZ observation batch is required")
-	}
-
 	asset := phoneBoxObservations[0].Asset
 	if asset.DeviceID == "" || asset.Platform == "" || asset.Architecture == "" {
 		return model.FleetSummary{}, errors.New("PhoneBox asset deviceId, platform and architecture are required")
@@ -88,9 +85,12 @@ func BuildSingleHostFleetSummary(
 		return model.FleetSummary{}, errors.New("fresh PhoneBox collection time is required for fleet lastSeen")
 	}
 
-	findings, err := buildSOPTRAZContextFindings(snapshot, generatedAt.UTC())
-	if err != nil {
-		return model.FleetSummary{}, err
+	var findings []model.Finding
+	if len(diagnosticObservations) > 0 {
+		findings, err = buildSOPTRAZContextFindings(snapshot, generatedAt.UTC())
+		if err != nil {
+			return model.FleetSummary{}, err
+		}
 	}
 	lastSeen = lastSeen.UTC()
 	summary := model.FleetSummary{
