@@ -243,7 +243,7 @@ func runRelayServe(args []string, stdout, stderr io.Writer) int {
 		stateAcceptor = fileState
 
 	case "postgres":
-		connectionURL := strings.TrimSpace(os.Getenv("SIGNAL_MIGRATOR_DATABASE_URL"))
+		connectionURL := strings.TrimSpace(os.Getenv("SIGNAL_DATABASE_URL"))
 		if connectionURL == "" {
 			_, _ = fmt.Fprintln(stderr, "PostgreSQL runtime URL is required; set SIGNAL_DATABASE_URL in the Relay service environment")
 			return 2
