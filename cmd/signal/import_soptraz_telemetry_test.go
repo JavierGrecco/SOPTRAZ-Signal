@@ -451,4 +451,35 @@ func TestImportSOPTRAZTelemetryEndToEndPersistsThroughProductionRelay(t *testing
 	if !foundMemory {
 		t.Fatal("persisted Relay state did not include system.memory.used_percent")
 	}
+
+	inventory, err := credentials.List()
+	if err != nil {
+		t.Fatalf("credential inventory List() error = %v", err)
+	}
+	fleet, err := reopened.FleetSummaryWithInventory(time.Now().UTC(), relay.DefaultFleetFreshnessPolicy(), inventory)
+	if err != nil {
+		t.Fatalf("FleetSummaryWithInventory() error = %v", err)
+	}
+	if err := fleet.Validate(); err != nil {
+		t.Fatalf("derived fleet summary is invalid: %v", err)
+	}
+	if len(fleet.Nodes) != 1 || fleet.Nodes[0].DeviceID != "device-e2e" {
+		t.Fatalf("fleet summary nodes = %+v, want device-e2e", fleet.Nodes)
+	}
+	if fleet.Nodes[0].Status != model.FleetNodeOnline || len(fleet.Nodes[0].Metrics) != soptraz.TelemetryV1MetricCount {
+		t.Fatalf("fleet projection did not expose the imported current state: status=%s metrics=%d",
+			fleet.Nodes[0].Status, len(fleet.Nodes[0].Metrics))
+	}
+	fleetMemoryFound := false
+	for _, metric := range fleet.Nodes[0].Metrics {
+		if metric.Name == "system.memory.used_percent" {
+			fleetMemoryFound = true
+			if string(metric.Value) != "60.5" || metric.Unit != "percent" {
+				t.Fatalf("fleet memory metric = %s %s, want 60.5 percent", metric.Value, metric.Unit)
+			}
+		}
+	}
+	if !fleetMemoryFound {
+		t.Fatal("fleet projection omitted system.memory.used_percent")
+	}
 }
