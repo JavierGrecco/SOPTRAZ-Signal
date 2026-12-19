@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -251,5 +252,91 @@ func TestNodeIngestHandlerAppliesPerNodeRateLimit(t *testing.T) {
 	}
 	if got := second.Header.Get("Retry-After"); got == "" {
 		t.Fatal("rate limited response is missing Retry-After")
+	}
+}
+
+type ingestTestVerifier struct{}
+
+func (ingestTestVerifier) Authenticate(token string) (string, error) {
+	if token == "valid-test-token" {
+		return "device-01", nil
+	}
+	return "", ErrInvalidNodeCredential
+}
+
+type ingestTestAcceptor struct {
+	err error
+}
+
+func (a ingestTestAcceptor) Accept(NodeBatch, time.Time) error {
+	return a.err
+}
+
+func TestNewNodeIngestHandlerRejectsUnboundedConfiguration(t *testing.T) {
+	tests := []struct {
+		name   string
+		config NodeIngestConfig
+	}{
+		{name: "too many concurrent requests", config: NodeIngestConfig{MaxConcurrent: MaxRelayConcurrentRequests + 1}},
+		{name: "too many requests per minute", config: NodeIngestConfig{RequestsPerMinute: MaxRelayRequestsPerMinute + 1}},
+		{name: "infinite request rate", config: NodeIngestConfig{RequestsPerMinute: math.Inf(1)}},
+		{name: "nan request rate", config: NodeIngestConfig{RequestsPerMinute: math.NaN()}},
+		{name: "too large request burst", config: NodeIngestConfig{RequestBurst: MaxRelayRequestBurst + 1}},
+		{name: "negative concurrency", config: NodeIngestConfig{MaxConcurrent: -1}},
+		{name: "negative request rate", config: NodeIngestConfig{RequestsPerMinute: -1}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			config := test.config
+			config.Verifier = ingestTestVerifier{}
+			config.State = ingestTestAcceptor{}
+			if _, err := NewNodeIngestHandler(config); err == nil {
+				t.Fatal("NewNodeIngestHandler() accepted unbounded configuration")
+			}
+		})
+	}
+}
+
+func TestNodeIngestHandlerMapsStatePersistenceAndReplayFailures(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{name: "persistence unavailable", err: ErrRelayStatePersistence, wantStatus: http.StatusServiceUnavailable},
+		{name: "replay rejected", err: ErrReplayRejected, wantStatus: http.StatusConflict},
+		{name: "state capacity", err: ErrNodeStateCapacity, wantStatus: http.StatusConflict},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+			handler, err := NewNodeIngestHandler(NodeIngestConfig{
+				Verifier: ingestTestVerifier{},
+				State:    ingestTestAcceptor{err: test.err},
+				Clock:    func() time.Time { return now },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewTLSServer(handler)
+			defer server.Close()
+			body, err := json.Marshal(validNodeBatch(now))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request, err := http.NewRequest(http.MethodPost, server.URL+"/v1/nodes/device-01/observations", bytes.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Authorization", "Bearer valid-test-token")
+			request.Header.Set("Content-Type", "application/json")
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = response.Body.Close()
+			if response.StatusCode != test.wantStatus {
+				t.Fatalf("status = %d, want %d", response.StatusCode, test.wantStatus)
+			}
+		})
 	}
 }
