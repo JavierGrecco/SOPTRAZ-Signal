@@ -248,7 +248,7 @@ Not yet delivered or certified:
 - a public Signal licence and a tagged redistributable integration release;
 - PhoneBox's Community add-ons table entry.
 
-Track the backend foundation in [Signal issue #23](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/23), the architecture decision in [ADR 0001](../adr/0001-relay-postgresql-multi-team.md), and the existing PhoneBox contract in [docs/PHONEBOX.md](../PHONEBOX.md).
+Track the backend foundation in [Signal issue #23](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/23), the PhoneBox-first local companion and history panel in [issue #31](https://github.com/JavierGrecco/SOPTRAZ-Signal/issues/31), the architecture decision in [ADR 0001](../adr/0001-relay-postgresql-multi-team.md), and the existing PhoneBox contract in [docs/PHONEBOX.md](../PHONEBOX.md).
 
 ## 8. Operational compatibility note — PhoneBox 0.11.8
 
