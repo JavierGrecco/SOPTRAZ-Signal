@@ -178,7 +178,7 @@ func queryPostgresNodeHistoryPage(ctx context.Context, tx *sql.Tx, deviceID stri
 		}
 		page.Observations = append(page.Observations, NodeHistoryObservation{
 			Observation: append(json.RawMessage(nil), observationJSON...),
-			ReceivedAt: receivedAt.UTC(),
+			ReceivedAt:  receivedAt.UTC(),
 		})
 		lastObservedAt = observedAt.UTC()
 		lastHistoryID = historyID
