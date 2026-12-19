@@ -602,11 +602,16 @@ func TestPostgresSchemaIntegration(t *testing.T) {
 			t.Fatalf("create retention role: %v", err)
 		}
 		defer func() {
-			_ = db.ExecContext(context.Background(), "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA signal FROM "+quotedRetentionRole)
-			_ = db.ExecContext(context.Background(), "REVOKE USAGE ON SCHEMA signal FROM "+quotedRetentionRole)
-			_ = db.ExecContext(context.Background(), "DROP ROLE "+quotedRetentionRole)
+			_, _ = db.ExecContext(context.Background(), "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA signal FROM "+quotedRetentionRole)
+			_, _ = db.ExecContext(context.Background(), "REVOKE USAGE ON SCHEMA signal FROM "+quotedRetentionRole)
+			_, _ = db.ExecContext(context.Background(), "DROP ROLE "+quotedRetentionRole)
 		}()
-		if _, err := db.ExecContext(ctx, "GRANT CONNECT ON DATABASE signal TO "+quotedRetentionRole); err != nil {
+		var databaseName string
+		if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&databaseName); err != nil {
+			t.Fatalf("read PostgreSQL integration database name: %v", err)
+		}
+		quotedDatabaseName := `"` + strings.ReplaceAll(databaseName, `"`, `""`) + `"`
+		if _, err := db.ExecContext(ctx, "GRANT CONNECT ON DATABASE "+quotedDatabaseName+" TO "+quotedRetentionRole); err != nil {
 			t.Fatalf("grant retention database connect: %v", err)
 		}
 		if _, err := db.ExecContext(ctx, "GRANT USAGE ON SCHEMA signal TO "+quotedRetentionRole); err != nil {
