@@ -4,32 +4,56 @@ Decision memo — 2026-12-19
 
 ## Executive decision
 
-**SOPTRAZ Signal should become an evidence integration and diagnostic-context layer for IT operations. It should not become another RMM, general-purpose infrastructure monitor, or APM/observability platform.**
+**SOPTRAZ Signal should become the persistent history and evidence companion for PhoneBox first**, while remaining an independent, self-hostable service. SOPTRAZ Field and selected external monitoring sources are optional enrichment paths, not prerequisites for the main PhoneBox workflow.
 
-Signal's job is to preserve and connect operational evidence from systems that already collect it: SOPTRAZ Field, PhoneBox and, later, selected external monitoring sources. It should make evidence traceable, comparable only when its semantics allow it, time-bounded, tenant-isolated and exportable to the tools where technicians already work.
+Signal's job is to extend PhoneBox with durable, multi-device history and honest temporal/evidence context—not duplicate its live monitoring, panel, widgets, controls or automation. It should not become another RMM, general-purpose infrastructure monitor, or APM/observability platform.
 
-The product question is not simply "is this machine green or red?" It is:
+The first PhoneBox user question is:
 
-> What was observed, by which source and collector, at what time, with what freshness and limitations, and what can we responsibly conclude from the combined evidence?
+> What happened to this computer over the last 24 hours or 7 days, when did it last report, and which gaps or changes should I investigate?
+
+The underlying evidence question remains:
+
+> What was observed, by which source and collector, at what time, with what freshness and limitations, and what can we responsibly conclude?
 
 This positioning follows the repository's existing strengths: explicit source provenance, separate observation/collection/receive timestamps, availability and coverage semantics, privacy allow-lists, and findings that do not claim corroboration or causality without evidence.
 
 ## Target users and first use case
 
 Initial users:
-- Internal IT teams responsible for a mixed Windows/Linux/macOS estate.
-- MSPs and independent IT service providers that need a defensible diagnostic record across customers.
-- SOPTRAZ/PhoneBox users who need to connect diagnostic context with ongoing host observations.
+- Existing PhoneBox users who want persistent host history beyond a live panel's short chart window.
+- Homelab operators with several PCs/servers and one or more PhoneBox panels.
+- Small IT teams that want a lightweight, self-hosted history and a familiar mobile presentation.
 
-The first useful workflow is an endpoint or incident evidence record:
-1. Identify the tenant, team, device and the authorized operator.
-2. Collect a fresh SOPTRAZ/PhoneBox observation or accept a supported external telemetry event.
-3. Preserve source, adapter, version, measurement path, sample time, collection time, receive time and limitations.
-4. Show the device's bounded timeline and the source context around an incident.
-5. Produce a shareable, access-controlled evidence packet with explicit uncertainty and provenance.
-6. Keep an audit trail of access, export, enrollment and administrative changes.
+MSPs and larger IT teams become a later segment, after human/operator identity, team-scoped history, audit and tenant isolation are production-reviewed.
+
+The first useful workflow is PhoneBox history:
+1. Install an opt-in local Signal companion beside PhoneBox Agent, under the same OS account.
+2. Collect only version-allow-listed PhoneBox PC metrics and send them to a self-hosted Signal Relay over verified TLS.
+3. Preserve source, Agent/adapter version, observed/collection/receive times, metric unit, availability and limitations.
+4. Query the authenticated device's bounded 24-hour or 7-day history and downsample it for PhoneBox's push-value limit.
+5. Publish the result to the local PhoneBox Agent using a declarative, read-only widget.
+6. Later, when operator identity and team authorization exist, offer fleet history and incident evidence packets.
+
+SOPTRAZ Field is an optional source of deeper one-shot or continuous diagnostic context. The main PhoneBox experience must function without it.
 
 Do not begin with a generic dashboard builder. The first UX should answer a real troubleshooting question with a compact device timeline and incident/evidence view.
+
+## Product boundary: PhoneBox-first, not PhoneBox-only
+
+PhoneBox is the primary distribution and user-experience target. Signal still owns its own database, identity model, history API and read-only bridge; PhoneBox is neither a storage dependency nor an authentication authority. A PhoneBox installation is optional at the system level, but it is not an optional afterthought in the first product roadmap.
+
+Build:
+- Persistent history for a deliberately small set of PhoneBox PC metrics.
+- A local same-user companion that reads PhoneBox locally and pushes historical projections back locally.
+- A PhoneBox declarative widget for bounded historical ranges, freshness and gaps.
+- A device self-history path first; team/fleet views only after human operator RBAC.
+
+Do not build:
+- Another PhoneBox-like live monitor, generic dashboard editor, touch-control framework or rules engine.
+- A network-facing PhoneBox Agent proxy or a plugin that fetches remote APIs.
+- Remote commands, shell, patching, arbitrary scripts or process/service control.
+- A SOPTRAZ Field dependency for the core PhoneBox history workflow.
 
 ## Market map and competitive decision
 
