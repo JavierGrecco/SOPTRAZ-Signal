@@ -27,8 +27,8 @@ const (
 )
 
 var (
-	ErrInvalidNodeCredential        = errors.New("invalid Node credential")
-	ErrCredentialStoreUnavailable   = errors.New("Node credential store unavailable")
+	ErrInvalidNodeCredential      = errors.New("invalid Node credential")
+	ErrCredentialStoreUnavailable = errors.New("Node credential store unavailable")
 )
 
 type credentialStateFile struct {
