@@ -139,6 +139,12 @@ Then restart the Relay. Revoked device IDs remain as tombstones and cannot be si
 
 Because the current credential backend is file-based and locked by the server, credential rotation/revocation is not zero-downtime and cannot be performed through HTTP.
 
+The end-to-end regression test `TestNodeCredentialRotationAndRevocationAcrossTLSRestarts` exercises enrollment, a successful TLS send, a stopped-Relay credential rotation, rejection of the superseded token, successful delivery with the new token, revocation, and rejection of the revoked token after another restart. It also verifies that rejected authentication does not change the latest stored observation. Run it with:
+
+```sh
+go test ./internal/relay -run TestNodeCredentialRotationAndRevocationAcrossTLSRestarts -count=1
+```
+
 ## 7. Rotate the TLS server certificate or CA
 
 For a renewed server certificate signed by the same trusted CA:
