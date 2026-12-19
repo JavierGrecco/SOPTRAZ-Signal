@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -117,7 +118,7 @@ func BuildFleetSummary(
 			metricNames[observation.Metric.Name] = struct{}{}
 			node.Metrics = append(node.Metrics, model.FleetMetric{
 				Name:         observation.Metric.Name,
-				Value:        append([]byte(nil), observation.Metric.Value...),
+				Value:        append(json.RawMessage(nil), observation.Metric.Value...),
 				Unit:         observation.Metric.Unit,
 				Availability: observation.Metric.Availability,
 				ObservedAt:   observation.ObservedAt,
