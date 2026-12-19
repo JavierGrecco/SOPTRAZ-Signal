@@ -63,7 +63,7 @@ This roadmap separates architecture work from shipped capabilities. An item is n
 - [ ] Implement or adopt a stable SOPTRAZ read-only telemetry export, preferably reusing Field collectors.
 - [x] Consume `soptraz.telemetry.v1` snapshot and bounded NDJSON output without coupling to SOPTRAZ internal Go packages; explicit local importer validates and emits `signal.observation.v1` records.
 - [x] Add explicit per-device verified-HTTPS Relay forwarding for an imported telemetry snapshot; NDJSON validates/emits all records locally and sends one newest complete snapshot to the Relay latest-state store.
-- [ ] Define per-platform metric semantics and coverage.
+- [x] Enforce platform-specific export semantics: Linux-only process-count and uptime metrics must be `unsupported` on Windows/macOS and cannot be marked unsupported on Linux.
 - [ ] Align before/after baseline sessions and repeatable workload windows.
 - [ ] Expand evidence correlation only when measurements are comparable.
 
