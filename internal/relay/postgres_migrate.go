@@ -26,6 +26,7 @@ const (
 var (
 	ErrPostgresDatabaseRequired = errors.New("PostgreSQL database is required")
 	ErrPostgresSchemaAhead      = errors.New("PostgreSQL schema version is newer than this Signal binary")
+	ErrPostgresSchemaNotReady  = errors.New("PostgreSQL Relay schema is not current")
 )
 
 //go:embed postgres/migrations/*.sql
@@ -82,6 +83,29 @@ func validatePostgresConnectionURL(databaseURL string) error {
 	}
 	if !loopback && (len(sslModes) != 1 || sslModes[0] != "verify-full") {
 		return errors.New("remote PostgreSQL connections require sslmode=verify-full")
+	}
+	return nil
+}
+
+// VerifyPostgresSchema checks that migrations have already been applied.
+// Runtime Relay processes do not run DDL and must use a least-privilege role.
+func VerifyPostgresSchema(ctx context.Context, db *sql.DB) error {
+	if ctx == nil {
+		return errors.New("PostgreSQL schema verification context is required")
+	}
+	if db == nil {
+		return ErrPostgresDatabaseRequired
+	}
+	var currentVersion int
+	if err := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM signal.schema_migrations").Scan(&currentVersion); err != nil {
+		return fmt.Errorf("%w: %v", ErrPostgresSchemaNotReady, err)
+	}
+	if currentVersion > PostgresSchemaVersion {
+		return fmt.Errorf("%w: database=%d binary=%d", ErrPostgresSchemaAhead, currentVersion, PostgresSchemaVersion)
+	}
+	if currentVersion != PostgresSchemaVersion {
+		return fmt.Errorf("%w: database=%d required=%d; run signal relay migrate-postgres with the migration identity",
+			ErrPostgresSchemaNotReady, currentVersion, PostgresSchemaVersion)
 	}
 	return nil
 }
