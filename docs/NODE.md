@@ -1,6 +1,6 @@
 # Local Signal Node
 
-This is the runnable single-host Node path. `watch-phonebox` polls the local PhoneBox Agent and emits validated Observation snapshots. `publish-fleet` performs one explicit local publish after importing a supplied SOPTRAZ report. Neither command starts a Relay, transmits data to another host, executes SOPTRAZ or persists telemetry to disk.
+This is the runnable Node path. `watch-phonebox` polls the local PhoneBox Agent and emits validated Observation snapshots. By default, it only writes local NDJSON; optional verified HTTPS forwarding is enabled only when `--relay-url` and `--relay-token-file` are supplied. `publish-fleet` performs one explicit local publish after importing a supplied SOPTRAZ report. Neither command executes SOPTRAZ or persists telemetry history to disk.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ This is the runnable single-host Node path. `watch-phonebox` polls the local Pho
 - The initial compatibility allow-list is exactly PhoneBox Agent 0.11.7. This version has been source-inspected, but a live 0.11.7 end-to-end run and sanitized fixture are still outstanding.
 - An opaque device identifier assigned by the operator.
 
-The adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list. PhoneBox uses the port saved in its local settings (8765 by default); Signal does not read PhoneBox config.json. When the saved port is custom, pass the same value with `--port`.
+The PhoneBox adapter connects only to 127.0.0.1. It checks the version endpoint before requesting state and refuses any version outside the allow-list. PhoneBox uses the port saved in its local settings (8765 by default); Signal does not read PhoneBox config.json. When the saved port is custom, pass the same value with `--port`.
 
 ## Run one frame
 
@@ -41,7 +41,7 @@ Use `--pc-check-report -` to read the explicitly supplied report from stdin. Opt
 
 The match is an operator-supplied identity label plus platform/architecture consistency; it is not cryptographic proof of physical device identity. The report remains a one-shot snapshot with its own observation timestamp. The generated finding is only `diagnostic-context`, `single-source`, unknown severity and not-rated confidence. It does not compare PhoneBox and SOPTRAZ memory readings, claim corroboration or infer a cause. No SOPTRAZ diagnostic is launched by Signal.
 
-This command is a single-host proof only. There is no networked Relay, remote node authentication, periodic fleet publisher or persistence yet. The PhoneBox 0.11.7 live compatibility test remains a release gate.
+The Node can now optionally forward snapshots to the TLS Relay. This sender is development-stage: no persistent offline queue, no retry across process restarts, no central enrollment API and no live multi-node certification. The credential and Relay state stores remain single-process file stores. The PhoneBox 0.11.7 live compatibility test remains a release gate.
 
 ## Output contract
 
@@ -49,7 +49,7 @@ Stdout is newline-delimited JSON. Each line is one complete JSON array of the cu
 
 Each successful poll replaces the latest value for the corresponding device, product, adapter and metric key. The store validates a batch before applying any part of it, rejects older samples, returns deterministic sorted snapshots and is capped at 256 observations.
 
-The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current implementation includes a one-shot single-host fleet summary and local PhoneBox push, but TLS transport, node credentials, Relay ingestion, multi-node aggregation and fleet persistence remain future milestones.
+The watch cache is in-memory only. It is not durable, it is lost on restart, and it does not currently apply an expiry policy to retained values. A consumer should use the last successful frame time to decide whether a Node is stale. The current implementation includes a one-shot single-host fleet summary and local PhoneBox push, plus an opt-in HTTPS Relay sender and TLS ingest path. Multi-node deployment, fleet/offline derivation, multi-instance storage and live end-to-end certification remain pending.
 
 ## Data and safety boundaries
 
