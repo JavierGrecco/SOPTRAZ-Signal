@@ -39,6 +39,8 @@ Tenant-owned tables enable and force PostgreSQL Row-Level Security. Each tenant 
 
 The third argument true makes the setting transaction-local. Never set a connection-global tenant variable on a pooled connection. The tenant UUID must come from the server-side authenticated principal or credential/device record; it must never be accepted from a Node batch body or an untrusted request parameter.
 
+Before tenant resolution, Node credential lookup uses a second RLS policy that reveals only the row whose SHA-256 verifier matches the presented 256-bit bearer token. After resolving tenant and device from that row, the ingest transaction acquires a transaction-scoped PostgreSQL advisory lock for the tenant/device pair and re-reads credential generation, hash and revocation status. This orders ingestion against credential rotation/revocation without granting the runtime Relay role UPDATE permission on the credential table. Any future provisioning, rotation or revocation command must acquire the same advisory lock; do not mutate credential rows through an alternate path.
+
 The RLS integration test runs under a separate NOLOGIN NOSUPERUSER NOBYPASSRLS role. It verifies missing tenant context exposes no tenant/device data, transaction-local tenant context is cleared at commit, and the credential-hash-only policy exposes only the credential matching a supplied SHA-256 verifier before tenant resolution. Production integration must additionally grant only the exact table/sequence privileges required by the runtime store.
 
 ## Data model and history
