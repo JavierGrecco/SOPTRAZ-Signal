@@ -341,6 +341,9 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 	port := flags.Int("port", phonebox.DefaultAgentPort, "local PhoneBox Agent port")
 	interval := flags.Duration("interval", 30*time.Second, "poll interval; minimum 20s, maximum 1h")
 	once := flags.Bool("once", false, "collect one frame and exit")
+	relayURL := flags.String("relay-url", "", "optional HTTPS Relay origin; remote forwarding is disabled when empty")
+	relayTokenFile := flags.String("relay-token-file", "", "private raw token or credential-enrollment JSON file")
+	relayCABundle := flags.String("relay-ca-bundle", "", "optional PEM CA bundle for a private Relay certificate authority")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -372,12 +375,35 @@ func runPhoneBoxWatch(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	ctx, stop := signals.NotifyContext(context.Background(), os.Interrupt)
+	var frameSender node.FrameSender
+	var relayClient *relay.NodeRelayClient
+	if strings.TrimSpace(*relayURL) != "" {
+		token, err := loadNodeRelayTokenFile(*relayTokenFile, strings.TrimSpace(*deviceID))
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "load Relay Node credential: %v\\n", err)
+			return 2
+		}
+		relayClient, err = relay.NewNodeRelayClient(relay.NodeRelayClientConfig{
+			Endpoint:    strings.TrimSpace(*relayURL),
+			DeviceID:    strings.TrimSpace(*deviceID),
+			BearerToken: token,
+			CABundle:    strings.TrimSpace(*relayCABundle),
+		})
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "configure Relay Node sender: %v\\n", err)
+			return 2
+		}
+		defer relayClient.CloseIdleConnections()
+		frameSender = relayClient
+	}
+
+	ctx, stop := signals.NotifyContext(context.Background(), relayShutdownSignals()...)
 	defer stop()
 
 	runner := node.Runner{
 		Source:      collector,
 		Store:       node.NewStore(),
+		Sender:      frameSender,
 		Interval:    *interval,
 		Output:      stdout,
 		ErrorOutput: stderr,
@@ -468,6 +494,64 @@ func runPublishFleet(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func loadNodeRelayTokenFile(path, expectedDeviceID string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", errors.New("Relay token file path is required")
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", fmt.Errorf("inspect token file: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("Relay token file must be a regular file, not a symlink")
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return "", errors.New("Relay token file must be private (mode 0600 on Unix)")
+	}
+	if info.Size() > 4096 {
+		return "", errors.New("Relay token file exceeds 4096 bytes")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("open token file: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, 4097))
+	if err != nil {
+		return "", fmt.Errorf("read token file: %w", err)
+	}
+	if len(data) > 4096 {
+		return "", errors.New("Relay token file exceeds 4096 bytes")
+	}
+	contents := strings.TrimSpace(string(data))
+	if relay.ValidateNodeCredentialToken(contents) == nil {
+		return contents, nil
+	}
+
+	decoder := json.NewDecoder(strings.NewReader(contents))
+	decoder.DisallowUnknownFields()
+	var issued struct {
+		DeviceID   string `json:"deviceId"`
+		Generation uint64 `json:"generation"`
+		Credential string `json:"credential"`
+		Notice     string `json:"notice"`
+	}
+	if err := decoder.Decode(&issued); err != nil {
+		return "", errors.New("token file must contain a raw Node token or credential-enrollment JSON")
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return "", errors.New("token file contains trailing data")
+	}
+	if issued.DeviceID != expectedDeviceID || issued.Generation == 0 {
+		return "", errors.New("credential file deviceId or generation does not match this Node")
+	}
+	if err := relay.ValidateNodeCredentialToken(issued.Credential); err != nil {
+		return "", errors.New("credential file contains an invalid Node token")
+	}
+	return issued.Credential, nil
+}
+
 func currentPlatform() string {
 	if runtime.GOOS == "darwin" {
 		return "macos"
@@ -493,7 +577,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  signal version")
 	_, _ = fmt.Fprintln(w, "  signal validate-observation <file|->")
 	_, _ = fmt.Fprintln(w, "  signal import-pc-check <file|-> <device-id>")
-	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once]")
+	_, _ = fmt.Fprintln(w, "  signal watch-phonebox --device-id <id> [--interval 30s] [--once] [--relay-url https://relay] [--relay-token-file <private-file>]")
 	_, _ = fmt.Fprintln(w, "  signal publish-fleet --device-id <id> --pc-check-report <file|-> [--port 8765]")
 	_, _ = fmt.Fprintln(w, "  signal relay credential <enroll|rotate|revoke|list> --state-file <path> [--device-id <id>]")
 	_, _ = fmt.Fprintln(w, "  signal relay serve --listen 127.0.0.1:8443 --credential-file <path> --state-file <path> --tls-cert <pem> --tls-key <pem> [--allow-remote]")
@@ -501,6 +585,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "watch-phonebox reads the supported local PhoneBox Agent over loopback and")
 	_, _ = fmt.Fprintln(w, "writes one JSON-array frame per successful poll. It never executes SOPTRAZ.")
+	_, _ = fmt.Fprintln(w, "optional --relay-url forwards each snapshot over verified HTTPS; no forwarding occurs by default.")
 	_, _ = fmt.Fprintln(w, "import-pc-check reads an explicitly supplied diagnostic report and emits only")
 	_, _ = fmt.Fprintln(w, "allow-listed, privacy-filtered observations.")
 	_, _ = fmt.Fprintln(w, "publish-fleet imports an explicit SOPTRAZ report, collects local PhoneBox state,")
