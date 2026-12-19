@@ -277,16 +277,16 @@ func TestBuildFleetSummaryWithInventoryIncludesNeverSeenAndExcludesRevoked(t *te
 	if len(summary.Nodes) != 2 {
 		t.Fatalf("fleet nodes = %d, want 2 (revoked node excluded): %+v", len(summary.Nodes), summary.Nodes)
 	}
-	neverSeen := summary.Nodes[0]
-	if neverSeen.DeviceID != "node-never-seen" || neverSeen.Status != model.FleetNodeUnknown ||
-		neverSeen.LastSeen != nil || len(neverSeen.Metrics) != 0 || len(neverSeen.Findings) != 0 {
-		t.Fatalf("never-seen enrolled device was not represented as empty unknown: %+v", neverSeen)
-	}
-	active := summary.Nodes[1]
+	active := summary.Nodes[0]
 	if active.DeviceID != "node-active" || active.Status != model.FleetNodeOnline ||
 		len(active.Metrics) != 1 || string(active.Metrics[0].Value) != "42" ||
 		!active.Metrics[0].ObservedAt.Equal(observedAt) {
 		t.Fatalf("active device state/value/timestamp changed: %+v", active)
+	}
+	neverSeen := summary.Nodes[1]
+	if neverSeen.DeviceID != "node-never-seen" || neverSeen.Status != model.FleetNodeUnknown ||
+		neverSeen.LastSeen != nil || len(neverSeen.Metrics) != 0 || len(neverSeen.Findings) != 0 {
+		t.Fatalf("never-seen enrolled device was not represented as empty unknown: %+v", neverSeen)
 	}
 }
 
