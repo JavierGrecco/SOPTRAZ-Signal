@@ -1,0 +1,57 @@
+# PostgreSQL Relay schema bootstrap
+
+This document describes the initial PostgreSQL schema foundation in SOPTRAZ-Signal. It does not mean that the PostgreSQL ingest/store adapter or historical query API has shipped yet. The current relay serve command still uses the single-process file stores.
+
+## Supported database connection
+
+The migration command reads SIGNAL_DATABASE_URL from the service environment. It intentionally does not accept a DSN argument, because command-line arguments can be visible in process listings.
+
+For a local development database, set this protected environment variable before running:
+
+    export SIGNAL_DATABASE_URL=postgres://signal_migrator:REDACTED@localhost:5432/signal?sslmode=disable
+    signal relay migrate-postgres
+
+For a remote database, the URL must use sslmode=verify-full; make the database CA available through the normal PostgreSQL/pgx certificate configuration. The Relay refuses remote disable, allow, prefer, or require TLS modes.
+
+Do not put the DSN or password in source control, shell history, service arguments, issue comments or logs. Supply it using a protected service environment/secret manager. Rotate the migration credential after one-off schema bootstrap where operational policy requires it.
+
+## Migration behavior
+
+signal relay migrate-postgres:
+
+1. opens a bounded connection pool and verifies connectivity;
+2. acquires a PostgreSQL advisory transaction lock so concurrent startup invocations serialize;
+3. creates/reads the signal.schema_migrations ledger;
+4. applies the embedded versioned SQL migration in one transaction;
+5. records the schema version in that same transaction.
+
+A failed statement rolls back the schema changes and version record together. The command is safe to run again after a successful migration. A database schema newer than the binary fails closed.
+
+Run migrations with a dedicated database owner/migration identity. The production Relay role must be a separate non-owner role without SUPERUSER or BYPASSRLS. Do not run the application as the migration/schema-owner role.
+
+## Tenant isolation contract
+
+Tenant-owned tables enable and force PostgreSQL Row-Level Security. Each tenant transaction must set its own tenant identity inside that transaction before accessing data:
+
+    SELECT set_config('signal.tenant_id', '<trusted-server-side-tenant-uuid>', true);
+
+The third argument true makes the setting transaction-local. Never set a connection-global tenant variable on a pooled connection. The tenant UUID must come from the server-side authenticated principal or credential/device record; it must never be accepted from a Node batch body or an untrusted request parameter.
+
+The RLS integration test runs under a separate NOLOGIN NOSUPERUSER NOBYPASSRLS role and verifies that missing tenant context sees no tenants and that a tenant context sees only its own tenant/device rows. Production integration must additionally grant only the exact table/sequence privileges required by the runtime store.
+
+## Data model and history
+
+The first schema migration separates:
+
+- node_latest_observations: one current value per metric identity for fast fleet views;
+- node_observation_history: append-only measurements for every accepted batch, preserving the full versioned observation and the distinct observation, collection and Relay receive timestamps;
+- node_ingest_batches: committed batch timeline, from which connectivity intervals can be derived under the configured stale/offline policy;
+- node_replay_state: current replay position, updated atomically with ingest history and latest state by the future PostgreSQL acceptor.
+
+Unknown/unavailable samples and late-arriving observations remain historical evidence. An older observation does not replace a newer latest value. Exact restart/shutdown/alert/configuration events are not inferred from samples; they require a versioned Node event contract.
+
+Retention is represented by an explicit tenant policy. Historical read endpoints, retention enforcement jobs, tenant-aware authorization, file-to-PostgreSQL import, and the PostgreSQL-backed relay serve mode are follow-on implementation work. The old file store contained only the latest snapshot and cannot recreate measurements that were never retained.
+
+## Operational gates
+
+Before production use, the PostgreSQL backend still needs its transactional credential verifier/acceptor, bounded and paginated history reads, retention enforcement, least-privilege runtime grants, two-tenant integration tests for actual ingest/read paths, concurrent multi-Relay tests, backup/restore drills, a tested file-store migration and independent security review. Until those gates pass, keep file mode limited to a single Relay process and do not share its files across instances.
