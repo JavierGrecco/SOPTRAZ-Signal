@@ -26,13 +26,13 @@ var ErrInvalidNodeHistoryQuery = errors.New("invalid Node history query")
 // inclusive and To is exclusive. Cursor fields are populated only by the
 // strict HTTP cursor decoder.
 type NodeHistoryQuery struct {
-	From              time.Time
-	To                time.Time
-	MetricName        string
-	Limit             int
-	HasCursor         bool
-	CursorObservedAt  time.Time
-	CursorHistoryID   string
+	From             time.Time
+	To               time.Time
+	MetricName       string
+	Limit            int
+	HasCursor        bool
+	CursorObservedAt time.Time
+	CursorHistoryID  string
 }
 
 type NodeHistoryObservation struct {
@@ -41,12 +41,12 @@ type NodeHistoryObservation struct {
 }
 
 type NodeHistoryPage struct {
-	DeviceID     string                    `json:"deviceId"`
-	From         time.Time                 `json:"from"`
-	To           time.Time                 `json:"to"`
-	MetricName   string                    `json:"metric,omitempty"`
-	Observations []NodeHistoryObservation  `json:"observations"`
-	NextCursor   string                    `json:"nextCursor,omitempty"`
+	DeviceID     string                   `json:"deviceId"`
+	From         time.Time                `json:"from"`
+	To           time.Time                `json:"to"`
+	MetricName   string                   `json:"metric,omitempty"`
+	Observations []NodeHistoryObservation `json:"observations"`
+	NextCursor   string                   `json:"nextCursor,omitempty"`
 }
 
 // NodeHistoryQuerier exposes only the history belonging to the bearer
@@ -57,12 +57,12 @@ type NodeHistoryQuerier interface {
 }
 
 type nodeHistoryCursor struct {
-	DeviceID       string    `json:"deviceId"`
-	From           time.Time `json:"from"`
-	To             time.Time `json:"to"`
-	MetricName     string    `json:"metric,omitempty"`
-	ObservedAt     time.Time `json:"observedAt"`
-	HistoryID      string    `json:"historyId"`
+	DeviceID   string    `json:"deviceId"`
+	From       time.Time `json:"from"`
+	To         time.Time `json:"to"`
+	MetricName string    `json:"metric,omitempty"`
+	ObservedAt time.Time `json:"observedAt"`
+	HistoryID  string    `json:"historyId"`
 }
 
 func parseNodeHistoryQuery(values url.Values, deviceID string) (NodeHistoryQuery, error) {
@@ -94,8 +94,8 @@ func parseNodeHistoryQuery(values url.Values, deviceID string) (NodeHistoryQuery
 		return NodeHistoryQuery{}, fmt.Errorf("%w: to must be RFC3339 with a timezone", ErrInvalidNodeHistoryQuery)
 	}
 	query := NodeHistoryQuery{
-		From: from.UTC(),
-		To:   to.UTC(),
+		From:  from.UTC(),
+		To:    to.UTC(),
 		Limit: DefaultNodeHistoryPageSize,
 	}
 	metric, err := singleHistoryQueryValue(values, "metric", false)
